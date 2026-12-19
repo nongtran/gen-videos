@@ -1,94 +1,94 @@
 # English Video — Automated 9:16 20s Vocab Spotlight & YouTube Shorts Pipeline
 
-Pipeline tự động bằng TypeScript giúp biến 478 từ vựng tiếng Anh từ `learn-english/src/data/generated` thành **video ngắn 9:16 (`1080x1920`), chuẩn 20 giây** — chạy **0đ cục bộ trên Apple Silicon (`mflux` Z-Image-Turbo + chuyển động camera Ken Burns FFmpeg)** mà **không cần Google Flow**, kèm **giọng đọc US Neural TTS**, **phụ đề song ngữ Anh–Việt + IPA sắc nét**, và **tự động lên lịch đăng lên YouTube Shorts qua YouTube Studio**.
+An automated TypeScript pipeline that transforms 478 English vocabulary entries from `learn-english/src/data/generated` into **20-second vertical 9:16 (`1080x1920`) short videos**—running **locally at zero cost on Apple Silicon (`mflux` Z-Image-Turbo + FFmpeg Ken Burns camera motion)** without needing Google Flow—complete with **US Neural TTS narration**, **crisp English–Vietnamese bilingual subtitles + IPA**, and **automated YouTube Shorts scheduling via YouTube Studio**.
 
-Vẫn hỗ trợ chuyển đổi linh hoạt giữa các clip provider qua `--provider <local-image|gemini-image|flow|mock>`.
+You can also switch seamlessly between clip providers at any time via `--provider <local-image|gemini-image|flow|mock>`.
 
-## Yêu cầu môi trường
+## Prerequisites
 
-- Node.js `>= 18.18` (khuyến nghị Node 20/22)
-- `ffmpeg` & `ffprobe` trong `PATH`
-- **Để chạy mặc định 0đ không cần Google Flow (Apple Silicon)**: `uv` + `mflux` (cài 1 lần):
+- Node.js `>= 18.18` (Node 20/22 recommended)
+- `ffmpeg` & `ffprobe` available in `PATH`
+- **For the default zero-cost local mode without Google Flow (Apple Silicon)**: `uv` + `mflux` (one-time setup):
   ```bash
   brew install uv
   uv tool install --python 3.12 mflux
   ```
-- Google Chrome tại `/Applications/Google Chrome.app` (chỉ cần khi dùng `--publish` lên YouTube Studio hoặc `--provider flow`)
+- Google Chrome at `/Applications/Google Chrome.app` (only required when using `--publish` for YouTube Studio or `--provider flow`)
 
-## Cài đặt nhanh
+## Quick Start
 
 ```bash
 npm install
 cp .env.example .env
 ```
 
-Mở `.env` để tùy chỉnh (tuỳ chọn thêm `GEMINI_API_KEY` nếu muốn Gemini Flash tự viết 3 cảnh điện ảnh sinh động cho các từ trừu tượng B2/C1; để trống sẽ tự dùng Template 0 phí).
+Edit `.env` to customize settings (optionally add `GEMINI_API_KEY` if you want Gemini Flash to generate 3 vivid cinematic scenes for abstract B2/C1 words; leave it blank to use the zero-cost template planner).
 
-## Quy trình sử dụng
+## Usage
 
-### 1. Kiểm thử toàn bộ luồng KHÔNG tốn credit Google Flow (`--mock-flow`)
+### 1. Test the full pipeline without using Google Flow credits (`--mock-flow`)
 
 ```bash
-# Xem danh sách từ vựng sẵn có
+# List available vocabulary entries
 npm run cli -- list --level B2 --limit 10
 
-# Tạo thử 1 video 20s hoàn chỉnh (Mock Flow clips + US Neural TTS thật + Overlay RGBA + FFmpeg)
+# Generate 1 complete 20s video (Mock Flow clips + real US Neural TTS + RGBA overlays + FFmpeg)
 npm run cli -- generate --word boundary --mock-flow
 
-# Xem trước lịch đăng & metadata YouTube Shorts (không mở trình duyệt)
+# Preview YouTube Shorts schedule & metadata (without opening a browser)
 npm run cli -- publish --word boundary --dry-run
 ```
 
-Video đầu ra nằm tại `output/<vocab-id>/final.mp4`.
+The final video is saved to `output/<vocab-id>/final.mp4`.
 
-### 2. Đăng nhập 1 lần cho cả Google Flow & YouTube Studio
+### 2. One-time sign-in for Google Flow & YouTube Studio
 
 ```bash
 npm run cli -- auth
 ```
 
-Lệnh này mở Chrome với profile cục bộ `.chrome-profile/` (được gitignore). Bạn đăng nhập vào tài khoản Google AI Pro/Ultra trên tab Google Flow và kiểm tra đúng kênh ở tab YouTube Studio, sau đó nhấn **ENTER** ở terminal.
+This opens Chrome with a local profile at `.chrome-profile/` (gitignored). Sign in to your Google AI Pro/Ultra account in the Google Flow tab, verify the target channel in the YouTube Studio tab, and then press **ENTER** in the terminal.
 
-### 3. Hiệu chỉnh selector (nếu Google Flow / YouTube Studio đổi giao diện)
+### 3. Calibrate selectors (if Google Flow or YouTube Studio UI changes)
 
 ```bash
 npm run cli -- inspect-flow
 npm run cli -- inspect-youtube
 ```
 
-File snapshot DOM và ảnh chụp màn hình được lưu trong `output/_debug/`. Cập nhật selector tương ứng trong `config/flow-selectors.json` hoặc `config/youtube-studio-selectors.json` mà không cần sửa code.
+DOM snapshots and screenshots are saved to `output/_debug/`. Update the corresponding selectors in `config/flow-selectors.json` or `config/youtube-studio-selectors.json` without changing any code.
 
-### 4. Tạo video 0đ cục bộ (Ảnh AI 9:16 + Ken Burns FFmpeg — không cần Google Flow)
+### 4. Generate zero-cost local videos (9:16 AI Images + FFmpeg Ken Burns — no Google Flow required)
 
 ```bash
-# Kiểm tra môi trường mflux + FFmpeg đã sẵn sàng
+# Verify that mflux + FFmpeg are ready
 npm run cli -- check-local-image
 
-# Tạo 1 video 20s hoàn chỉnh (0đ, không mở Chrome)
+# Generate 1 complete 20s video (zero cost, no Chrome window)
 npm run cli -- generate --word boundary
 
-# Tạo hàng loạt 3 từ trình độ B2 và tự lên lịch đăng YouTube Shorts
+# Batch-generate 3 B2-level words and auto-schedule them on YouTube Shorts
 npm run cli -- generate --level B2 --limit 3 --publish
 
-# Chuyển đổi provider bất kỳ lúc nào (local-image | gemini-image | flow | mock)
+# Switch providers anytime (local-image | gemini-image | flow | mock)
 npm run cli -- generate --word boundary --provider gemini-image
 npm run cli -- generate --word boundary --provider flow
 
-# Chỉ dựng lại phụ đề / FFmpeg từ 3 clip đã tạo sẵn
+# Re-compose subtitles / FFmpeg only using 3 existing clips
 npm run cli -- compose --word boundary
 
-# Đăng toàn bộ video đã dựng xong nhưng chưa publish
+# Publish all rendered videos that have not been scheduled yet
 npm run cli -- publish --all-ready
 ```
 
-## Cấu trúc đầu ra (`output/<vocab-id>/`)
+## Output Structure (`output/<vocab-id>/`)
 
-- `storyboard.json` — Kịch bản chi tiết 3 cảnh, timing và metadata
-- `prompts.txt` — Prompt cảnh + lời thoại TTS dễ đọc
-- `metadata.json` — Tiêu đề song ngữ, mô tả, hashtags và Playlist theo Level
-- `images/scene-{1,2,3}.png` — 3 ảnh dọc 9:16 sinh cục bộ (hoặc Gemini Image)
-- `clips/scene-{1,2,3}.mp4` — 3 clip dọc 1080x1920 30fps (Ken Burns hoặc Google Flow, checkpoint từng cảnh)
-- `tts/tts-{1,2,3}.mp3` — 3 đoạn giọng đọc US Neural TTS chuẩn xác
-- `overlays/*.png` — 4 lớp overlay RGBA `1080x1920` (Safe-zone YouTube Shorts)
-- `final.mp4` — Video thành phẩm `1080x1920`, `20.0s`, H.264 + AAC `-14 LUFS`
-- `state.json` — Trạng thái checkpoint để tiếp tục (`resume`) không mất credit
+- `storyboard.json` — Detailed 3-scene script, timing, and metadata
+- `prompts.txt` — Human-readable scene prompts and TTS scripts
+- `metadata.json` — Bilingual title, description, hashtags, and level-based playlist
+- `images/scene-{1,2,3}.png` — 3 vertical 9:16 images generated locally (or via Gemini Image)
+- `clips/scene-{1,2,3}.mp4` — 3 vertical `1080x1920` 30fps clips (Ken Burns or Google Flow, checkpointed per scene)
+- `tts/tts-{1,2,3}.mp3` — 3 US Neural TTS narration audio tracks
+- `overlays/*.png` — 4 `1080x1920` RGBA overlay layers (YouTube Shorts safe-zone aware)
+- `final.mp4` — Final rendered video (`1080x1920`, `20.0s`, H.264 + AAC `-14 LUFS`)
+- `state.json` — Checkpoint state for resuming (`resume`) without losing credits
