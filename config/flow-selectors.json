@@ -1,0 +1,124 @@
+{
+  "flowUrl": "https://flow.google.com",
+  "authRedirectPatterns": [
+    "accounts.google.com",
+    "ServiceLogin",
+    "signin"
+  ],
+  "dismissTourButtons": [
+    "button:text-is('Skip')",
+    "button:text-is('Bỏ qua')"
+  ],
+  "projectsTabButtons": [
+    "#flow-home-page-0-tab-projects",
+    "button[role='tab']:has-text('Dự án')",
+    "button[role='tab']:has-text('Projects')"
+  ],
+  "newProjectButtons": [
+    "button:has-text('Dự án mới')",
+    "button:has-text('New project')",
+    "[aria-label*='New project' i]",
+    "a:has-text('Dự án mới')",
+    "a:has-text('New project')"
+  ],
+  "settingsButtons": [
+    "button[aria-label='Điều kiện kích hoạt cài đặt']",
+    "button[aria-label*='Generation settings' i]",
+    "button[aria-label*='Settings trigger' i]",
+    "button:has-text('Nano Banana')",
+    "button:has-text('Video ·')",
+    "button:has-text('Veo')"
+  ],
+  "appSettingsButtons": [
+    "button[aria-label='Cài đặt']",
+    "button[aria-label='Settings']"
+  ],
+  "silentVideoToggleButtons": [
+    "button[role='switch'][aria-label*='không có âm thanh' i]",
+    "button[role='switch'][aria-label*='without audio' i]",
+    "button[role='switch'][aria-label*='no audio' i]"
+  ],
+  "failedCardTexts": [
+    "Không thành công",
+    "Không tạo được",
+    "Generation failed",
+    "Unable to generate",
+    "Failed to generate"
+  ],
+  "outOfCreditsTexts": [
+    "hết tín dụng",
+    "out of credits",
+    "not enough credits"
+  ],
+  "videoModeButtons": [
+    "button[role='radio']:has-text('Video')",
+    "button:has-text('Video')",
+    "[role='tab']:has-text('Video')"
+  ],
+  "aspectRatioDropdownButtons": [
+    "button[aria-label^='Tỷ lệ khung hình']",
+    "button[aria-label^='Aspect ratio']"
+  ],
+  "aspectRatioPortraitOptions": [
+    "button[role='radio']:has-text('9:16')",
+    "[role='menuitem']:has-text('9:16')",
+    "[role='option']:has-text('9:16')",
+    "button:has-text('9:16')",
+    "button:has-text('Portrait')",
+    "button:has-text('Dọc')"
+  ],
+  "outputsPerPromptOneOptions": [
+    "button[role='radio']:has-text('x1')",
+    "button:has-text('x1')",
+    "[role='option']:text-is('1')",
+    "button:text-is('1')"
+  ],
+  "modelSelectors": [
+    "button[aria-label='Chọn nhóm mô hình']",
+    "button[aria-label*='Select model' i]",
+    "button[aria-label*='Model' i]"
+  ],
+  "promptInput": [
+    "div[role='textbox'][aria-label='Bạn muốn tạo những gì?']",
+    "div[role='textbox'][aria-label*='What do you want to create' i]",
+    "div[role='textbox']",
+    "[contenteditable='true'][role='textbox']",
+    "textarea"
+  ],
+  "generateButtons": [
+    "button[aria-label='Bắt đầu tạo']",
+    "button[aria-label*='Start generating' i]",
+    "button[aria-label*='Generate' i]",
+    "button[aria-label*='Create' i]",
+    "button:has-text('arrow_forward')"
+  ],
+  "videoElements": [
+    "video[src]",
+    "video source[src]"
+  ],
+  "galleryThumbnailSelectors": [
+    "img[alt*='video' i][src*='/asb/']",
+    "img[src*='/asb/']"
+  ],
+  "downloadButtons": [
+    "button[aria-label='Tải nội dung nghe nhìn xuống']",
+    "button[aria-label*='Tải' i][aria-label*='xuống' i]",
+    "button[aria-label*='Download' i]",
+    "button:has-text('download')",
+    "a[download]"
+  ],
+  "downloadMenuOptions": [
+    "[role='menuitem']:has-text('720p')",
+    "[role='menuitem']:has-text('MP4')",
+    "[role='menuitem']:has-text('Original')",
+    "[role='menuitem']:has-text('Gốc')",
+    "[role='menuitem']:first-of-type"
+  ],
+  "backToProjectButtons": [
+    "button[aria-label='Nút quay lại để quay về trang trước']",
+    "button[aria-label*='Back' i]",
+    "button:text-is('Xong')",
+    "button:text-is('Done')",
+    "button:has-text('arrow_back')"
+  ]
+}

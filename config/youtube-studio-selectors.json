@@ -1,0 +1,162 @@
+{
+  "studioUrl": "https://studio.youtube.com",
+  "authRedirectPatterns": [
+    "accounts.google.com",
+    "ServiceLogin",
+    "signin"
+  ],
+  "createButtons": [
+    "#create-icon",
+    "ytcp-button#create-icon",
+    "button[aria-label*='Create' i]",
+    "button[aria-label*='Tạo' i]"
+  ],
+  "uploadMenuItems": [
+    "tp-yt-paper-item#text-item-0",
+    "tp-yt-paper-item:has-text('Upload videos')",
+    "tp-yt-paper-item:has-text('Tải video lên')",
+    "[role='menuitem']:has-text('Upload videos')",
+    "[role='menuitem']:has-text('Tải video lên')"
+  ],
+  "fileInputs": [
+    "input[type='file'][name='Filedata']",
+    "input[type='file']"
+  ],
+  "titleTextboxes": [
+    "#title-textarea #textbox",
+    "ytcp-social-suggestions-textbox#title-textarea div#textbox",
+    "[aria-label*='Add a title' i]",
+    "[aria-label*='Thêm tiêu đề' i]"
+  ],
+  "descriptionTextboxes": [
+    "#description-textarea #textbox",
+    "ytcp-social-suggestions-textbox#description-textarea div#textbox",
+    "[aria-label*='Tell viewers about your video' i]",
+    "[aria-label*='Giới thiệu video' i]"
+  ],
+  "playlistDropdownTrigger": [
+    "ytcp-video-metadata-playlists ytcp-dropdown-trigger",
+    "ytcp-text-dropdown-trigger:has-text('Select')",
+    "ytcp-text-dropdown-trigger:has-text('Chọn')"
+  ],
+  "playlistNewButton": [
+    "button:has-text('New playlist')",
+    "button:has-text('Danh sách phát mới')",
+    "ytcp-button.new-playlist-button"
+  ],
+  "playlistNewTitleInput": [
+    "ytcp-playlist-creation-dialog #textbox",
+    "ytcp-playlist-creation-dialog textarea",
+    "input[aria-label*='Add title' i]"
+  ],
+  "playlistCreateConfirmButton": [
+    "ytcp-playlist-creation-dialog #create-button",
+    "ytcp-playlist-creation-dialog button:has-text('Create')",
+    "ytcp-playlist-creation-dialog button:has-text('Tạo')"
+  ],
+  "playlistDoneButton": [
+    "ytcp-playlist-dialog .done-button",
+    "ytcp-playlist-dialog button:has-text('Done')",
+    "ytcp-playlist-dialog button:has-text('Xong')"
+  ],
+  "notMadeForKidsRadio": [
+    "tp-yt-paper-radio-button[name='VIDEO_MADE_FOR_KIDS_NOT_MFK'] #radioContainer",
+    "tp-yt-paper-radio-button[name='VIDEO_MADE_FOR_KIDS_NOT_MFK']",
+    "[name='VIDEO_MADE_FOR_KIDS_NOT_MFK']"
+  ],
+  "showMoreButton": [
+    "ytcp-button#toggle-button",
+    "button:has-text('Show more')",
+    "button:has-text('Hiện thêm')"
+  ],
+  "alteredContentYesRadio": [
+    "tp-yt-paper-radio-button[name='VIDEO_HAS_ALTERED_CONTENT_YES'] #radioContainer",
+    "tp-yt-paper-radio-button[name='VIDEO_HAS_ALTERED_CONTENT_YES']",
+    "[name='VIDEO_HAS_ALTERED_CONTENT_YES']",
+    "ytcp-altered-content-select tp-yt-paper-radio-button:first-of-type"
+  ],
+  "nextButton": [
+    "#next-button",
+    "ytcp-button#next-button",
+    "button:has-text('Tiếp')",
+    "button:has-text('Next')"
+  ],
+  "visibilityStepIndicators": [
+    "ytcp-video-visibility-select",
+    "#privacy-radios",
+    "#second-container-expand-button",
+    "#schedule-radio-button",
+    "tp-yt-paper-radio-button[name='PUBLIC']"
+  ],
+  "visibilityStepBadges": [
+    "#step-badge-3",
+    "button#step-badge-3",
+    "button:has-text('Chế độ hiển thị')",
+    "button:has-text('Visibility')"
+  ],
+  "visibilityRadios": {
+    "private": [
+      "tp-yt-paper-radio-button[name='PRIVATE'] #radioContainer",
+      "tp-yt-paper-radio-button[name='PRIVATE']",
+      "[name='PRIVATE']"
+    ],
+    "unlisted": [
+      "tp-yt-paper-radio-button[name='UNLISTED'] #radioContainer",
+      "tp-yt-paper-radio-button[name='UNLISTED']",
+      "[name='UNLISTED']"
+    ],
+    "public": [
+      "tp-yt-paper-radio-button[name='PUBLIC'] #radioContainer",
+      "tp-yt-paper-radio-button[name='PUBLIC']",
+      "[name='PUBLIC']"
+    ],
+    "schedule": [
+      "#second-container-expand-button",
+      "#schedule-radio-button #radioContainer",
+      "#schedule-radio-button",
+      "tp-yt-paper-radio-button[name='SCHEDULE'] #radioContainer",
+      "tp-yt-paper-radio-button[name='SCHEDULE']",
+      "#second-container #radioLabel",
+      "#second-container",
+      "tp-yt-paper-radio-button:has-text('Lên lịch')",
+      "tp-yt-paper-radio-button:has-text('Schedule')",
+      "button[aria-label*='Lên lịch' i]",
+      "button[aria-label*='Schedule' i]"
+    ]
+  },
+  "scheduleDateTrigger": [
+    "#datepicker-trigger",
+    "ytcp-text-dropdown-trigger#datepicker-trigger",
+    ".scheduled-info-container ytcp-dropdown-trigger",
+    "#second-container ytcp-dropdown-trigger"
+  ],
+  "scheduleDateInput": [
+    "ytcp-date-picker input",
+    "tp-yt-paper-input input[aria-label*='Date' i]",
+    "tp-yt-paper-input input[aria-label*='Ngày' i]",
+    "ytcp-datetime-picker input"
+  ],
+  "scheduleTimeInput": [
+    "#time-of-day-container input",
+    "ytcp-form-input-container#time-of-day-container input",
+    "input[aria-label*='Time' i]",
+    "input[aria-label*='Giờ' i]"
+  ],
+  "doneOrScheduleButton": [
+    "#done-button",
+    "ytcp-button#done-button",
+    "button:has-text('Lên lịch')",
+    "button:has-text('Schedule')"
+  ],
+  "videoUrlLinks": [
+    "a.ytcp-video-info[href*='youtu.be']",
+    "a.ytcp-video-info[href*='youtube.com']",
+    "a[href*='https://youtube.com/shorts/']",
+    "a[href*='https://youtu.be/']"
+  ],
+  "closePublishedDialogButton": [
+    "ytcp-video-share-dialog #close-button",
+    "ytcp-video-share-dialog button[aria-label*='Close' i]",
+    "ytcp-video-share-dialog button[aria-label*='Đóng' i]"
+  ]
+}

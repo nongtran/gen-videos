@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+.chrome-profile/
+output/
+*.log
+.DS_Store
