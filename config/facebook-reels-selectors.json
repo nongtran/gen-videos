@@ -1,0 +1,201 @@
+{
+  "composerUrl": "https://www.facebook.com/reels/create",
+  "authRedirectPatterns": [
+    "facebook.com/login",
+    "checkpoint",
+    "two_step_verification"
+  ],
+  "switchToPageButtons": [
+    "div[role='button'][aria-label='Chuyển ngay']",
+    "div[role='button'][aria-label='Switch Now']",
+    "div[role='button']:has-text('Chuyển ngay')",
+    "div[role='button']:has-text('Switch Now')",
+    "button:has-text('Chuyển ngay')",
+    "button:has-text('Switch Now')"
+  ],
+  "switchConfirmButtons": [
+    "div[role='dialog'] div[role='button']:has-text('Chuyển')",
+    "div[role='dialog'] div[role='button']:has-text('Switch')",
+    "div[role='dialog'] button:has-text('Chuyển')",
+    "div[role='dialog'] button:has-text('Switch')"
+  ],
+  "addVideoButtons": [
+    "div[role='button']:has-text('Thêm video')",
+    "div[role='button']:has-text('Add video')",
+    "button:has-text('Thêm video')",
+    "button:has-text('Add video')",
+    "span:has-text('Thêm video')",
+    "span:has-text('Add video')"
+  ],
+  "fileInputs": [
+    "input[type='file'][accept*='video']",
+    "input[type='file']"
+  ],
+  "uploadCompleteIndicators": [
+    "div[role='button'][aria-label='Tiếp']",
+    "div[role='button'][aria-label='Next']",
+    "div[role='button']:has-text('Tiếp')",
+    "div[role='button']:has-text('Next')",
+    "text=/100%/i",
+    "text=/Uploaded/i",
+    "text=/Đã tải lên/i"
+  ],
+  "captionTextboxes": [
+    "div[role='textbox'][aria-label*='Mô tả thước phim' i]",
+    "div[role='textbox'][aria-label*='Describe your reel' i]",
+    "div[role='textbox'][aria-placeholder*='Mô tả thước phim' i]",
+    "div[role='textbox'][aria-placeholder*='Describe your reel' i]",
+    "div[role='textbox'][aria-label*='mô tả' i]",
+    "div[role='textbox'][aria-label*='caption' i]",
+    "div[contenteditable='true'][role='textbox']",
+    "textarea[placeholder*='Mô tả' i]",
+    "textarea[placeholder*='Describe' i]"
+  ],
+  "nextButtons": [
+    "div[role='button'][aria-label='Tiếp']",
+    "div[role='button'][aria-label='Next']",
+    "div[role='button']:has-text('Tiếp')",
+    "div[role='button']:has-text('Next')",
+    "button:has-text('Tiếp')",
+    "button:has-text('Next')"
+  ],
+  "shareStepIndicators": [
+    "div[role='button'][aria-label='Đăng']",
+    "div[role='button'][aria-label='Publish']",
+    "div[role='button'][aria-label='Chia sẻ']",
+    "div[role='button'][aria-label='Share']",
+    "div[role='radio']:has-text('Lên lịch')",
+    "div[role='radio']:has-text('Schedule')",
+    "div[role='switch'][aria-label*='Lên lịch' i]",
+    "div[role='switch'][aria-label*='Schedule' i]"
+  ],
+  "visibilityOptions": {
+    "public": [
+      "div[role='radio']:has-text('Chia sẻ ngay')",
+      "div[role='radio']:has-text('Share now')",
+      "div[role='radio']:has-text('Đăng ngay')",
+      "div[role='radio']:has-text('Publish now')",
+      "label:has-text('Chia sẻ ngay')",
+      "label:has-text('Share now')"
+    ],
+    "schedule": [
+      "div[role='radio']:has-text('Lên lịch')",
+      "div[role='radio']:has-text('Schedule')",
+      "label:has-text('Lên lịch')",
+      "label:has-text('Schedule')",
+      "div[role='switch'][aria-label*='Lên lịch' i]",
+      "div[role='switch'][aria-label*='Schedule' i]",
+      "div[role='button']:has-text('Lên lịch')",
+      "div[role='button']:has-text('Schedule')"
+    ],
+    "private": [
+      "div[role='radio']:has-text('Lưu làm bản nháp')",
+      "div[role='radio']:has-text('Save as draft')",
+      "label:has-text('Lưu làm bản nháp')",
+      "label:has-text('Save as draft')"
+    ],
+    "unlisted": [
+      "div[role='radio']:has-text('Lưu làm bản nháp')",
+      "div[role='radio']:has-text('Save as draft')"
+    ]
+  },
+  "scheduleDateInputs": [
+    "div[role='dialog'] input[aria-label*='Ngày' i]",
+    "div[role='dialog'] input[aria-label*='Date' i]",
+    "div[role='dialog'] input[placeholder*='dd/mm/yyyy' i]",
+    "div[role='dialog'] input[placeholder*='mm/dd/yyyy' i]",
+    "div[role='dialog'] input[role='combobox']",
+    "div[role='dialog'] input[type='text']",
+    "input[placeholder*='dd/mm/yyyy' i]",
+    "input[placeholder*='mm/dd/yyyy' i]",
+    "input[aria-label*='Ngày' i]",
+    "input[aria-label*='Date' i]",
+    "input[type='text'][value*='/']"
+  ],
+  "scheduleHourInputs": [
+    "div[role='dialog'] input[aria-label*='giờ' i]",
+    "div[role='dialog'] input[aria-label*='hour' i]",
+    "input[aria-label*='giờ' i]",
+    "input[aria-label*='hour' i]",
+    "input[placeholder*='HH' i]"
+  ],
+  "scheduleMinuteInputs": [
+    "div[role='dialog'] input[aria-label*='phút' i]",
+    "div[role='dialog'] input[aria-label*='minute' i]",
+    "input[aria-label*='phút' i]",
+    "input[aria-label*='minute' i]",
+    "input[placeholder*='MM' i]"
+  ],
+  "scheduleTimeInputs": [
+    "div[role='dialog'] input[aria-label*='Thời gian' i]",
+    "div[role='dialog'] input[aria-label*='Giờ' i]",
+    "div[role='dialog'] input[aria-label*='Time' i]",
+    "div[role='dialog'] input[type='time']",
+    "input[aria-label*='Thời gian' i]",
+    "input[aria-label*='Giờ' i]",
+    "input[aria-label*='Time' i]",
+    "input[type='time']"
+  ],
+  "scheduleModalDoneButtons": [
+    "div[role='button'][aria-label='Xong']",
+    "div[role='button'][aria-label='Done']",
+    "div[role='button']:has-text('Xong')",
+    "div[role='button']:has-text('Done')",
+    "button:has-text('Xong')",
+    "button:has-text('Done')"
+  ],
+  "submitButtons": {
+    "schedule": [
+      "div[role='button'][aria-label='Lên lịch đăng bài']",
+      "div[role='button'][aria-label='Schedule post']",
+      "div[role='button'][aria-label='Lên lịch']",
+      "div[role='button'][aria-label='Schedule']",
+      "div[role='button']:has-text('Lên lịch đăng bài')",
+      "div[role='button']:has-text('Schedule post')",
+      "div[role='button'][aria-label='Đăng']",
+      "div[role='button'][aria-label='Publish']",
+      "div[role='button'][aria-disabled='false']:has-text('Lên lịch')",
+      "div[role='button'][aria-disabled='false']:has-text('Schedule')",
+      "div[role='button'][aria-disabled='false']:has-text('Đăng')",
+      "div[role='button'][aria-disabled='false']:has-text('Publish')",
+      "button:not([disabled]):has-text('Lên lịch')",
+      "button:not([disabled]):has-text('Schedule')",
+      "button:not([disabled]):has-text('Đăng')",
+      "button:not([disabled]):has-text('Publish')"
+    ],
+    "public": [
+      "div[role='button'][aria-label='Đăng']",
+      "div[role='button'][aria-label='Publish']",
+      "div[role='button'][aria-label='Chia sẻ']",
+      "div[role='button'][aria-label='Share']",
+      "div[role='button'][aria-disabled='false']:has-text('Đăng')",
+      "div[role='button'][aria-disabled='false']:has-text('Publish')",
+      "div[role='button'][aria-disabled='false']:has-text('Chia sẻ')",
+      "div[role='button'][aria-disabled='false']:has-text('Share')",
+      "button:not([disabled]):has-text('Đăng')",
+      "button:not([disabled]):has-text('Publish')",
+      "div[role='button']:has-text('Đăng')",
+      "div[role='button']:has-text('Publish')"
+    ],
+    "private": [
+      "div[role='button']:has-text('Lưu làm bản nháp')",
+      "div[role='button']:has-text('Save as draft')",
+      "button:has-text('Lưu làm bản nháp')",
+      "button:has-text('Save as draft')"
+    ],
+    "unlisted": [
+      "div[role='button']:has-text('Lưu làm bản nháp')",
+      "div[role='button']:has-text('Save as draft')"
+    ]
+  },
+  "successIndicators": [
+    "text=/reel has been scheduled/i",
+    "text=/reel is being published/i",
+    "text=/reel was published/i",
+    "text=/Thước phim của bạn đã được chia sẻ/i",
+    "text=/Đã lên lịch thước phim/i",
+    "text=/Đã chia sẻ thước phim/i",
+    "text=/Đã đăng thước phim/i",
+    "text=/Đã lưu bản nháp/i"
+  ]
+}

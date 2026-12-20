@@ -1,8 +1,11 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   computeNextAvailableSlot,
   formatDateForStudioLocale,
   parseManualScheduleSlot,
+  ScheduleLedgerStore,
+  validateScheduleHorizon,
 } from '../src/publisher/scheduleLedger.js';
 import type { PublishScheduleLedger } from '../src/types/pipeline.js';
 
@@ -61,9 +64,29 @@ describe('scheduleLedger', () => {
   });
 
   it('adapts date strings to Vietnamese, slash, ISO, and English YouTube Studio locales', () => {
+    expect(formatDateForStudioLocale('2026-12-20', '19 Tháng 12, 2026')).toBe('20 Tháng 12, 2026');
     expect(formatDateForStudioLocale('2026-12-20', '19 thg 12, 2026')).toBe('20 thg 12, 2026');
     expect(formatDateForStudioLocale('2026-12-20', '19/12/2026')).toBe('20/12/2026');
     expect(formatDateForStudioLocale('2026-12-20', '2026-12-19')).toBe('2026-12-20');
     expect(formatDateForStudioLocale('2026-12-20', 'Dec 19, 2026')).toBe('Dec 20, 2026');
+  });
+
+  it('uses independent ledger files per platform and enforces TikTok 10-day / Facebook 29-day horizon', () => {
+    const yt = new ScheduleLedgerStore('/tmp/out', 'Asia/Ho_Chi_Minh', ['19:00'], { platform: 'youtube' });
+    const fb = new ScheduleLedgerStore('/tmp/out', 'Asia/Ho_Chi_Minh', ['19:00'], { platform: 'facebook' });
+    const tt = new ScheduleLedgerStore('/tmp/out', 'Asia/Ho_Chi_Minh', ['19:00'], { platform: 'tiktok' });
+
+    expect(path.basename(yt.getLedgerPath())).toBe('publish-schedule.json');
+    expect(path.basename(fb.getLedgerPath())).toBe('publish-schedule-facebook.json');
+    expect(path.basename(tt.getLedgerPath())).toBe('publish-schedule-tiktok.json');
+
+    const now = new Date('2026-12-19T03:00:00.000Z'); // 2026-12-19 10:00 GMT+7
+    const day12Slot = parseManualScheduleSlot('2026-12-31 19:00', 'Asia/Ho_Chi_Minh');
+    expect(() => validateScheduleHorizon(day12Slot, 'tiktok', now)).toThrow(/10 days/);
+    expect(() => validateScheduleHorizon(day12Slot, 'facebook', now)).not.toThrow();
+
+    const day35Slot = parseManualScheduleSlot('2027-01-25 19:00', 'Asia/Ho_Chi_Minh');
+    expect(() => validateScheduleHorizon(day35Slot, 'facebook', now)).toThrow(/29 days/);
+    expect(() => validateScheduleHorizon(day35Slot, 'youtube', now)).not.toThrow();
   });
 });

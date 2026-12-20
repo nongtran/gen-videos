@@ -8,6 +8,11 @@
   },
   "scripts": {
     "cli": "tsx src/cli.ts",
+    "py:generate": "py_pipeline/.venv/bin/english-video-py generate",
+    "py:compose": "py_pipeline/.venv/bin/english-video-py compose",
+    "py:plan": "py_pipeline/.venv/bin/english-video-py plan",
+    "py:check": "py_pipeline/.venv/bin/english-video-py check-env",
+    "py:test": "py_pipeline/.venv/bin/pytest -v py_pipeline/tests",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -17,6 +22,7 @@
     "commander": "^12.1.0",
     "dotenv": "^16.4.7",
     "edge-tts-universal": "^1.3.0",
+    "kokoro-js": "^1.2.1",
     "playwright": "^1.50.1",
     "zod": "^3.24.2"
   },

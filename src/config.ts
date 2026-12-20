@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ClipProviderType } from './types/pipeline.js';
+import type { ClipProviderType, PublishPlatform } from './types/pipeline.js';
+import { ALL_PUBLISH_PLATFORMS } from './types/pipeline.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -9,6 +10,8 @@ const __dirname = path.dirname(__filename);
 export const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 export type LocalImageModel = 'z-image-turbo' | 'schnell';
+export type TtsProviderType = 'auto' | 'kokoro' | 'edge' | 'gemini' | 'macos';
+export type KokoroDtype = 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16';
 
 export interface AppConfig {
   resourcesDir: string;
@@ -16,6 +19,8 @@ export interface AppConfig {
   chromeProfileDir: string;
   flowSelectorsPath: string;
   youtubeSelectorsPath: string;
+  facebookSelectorsPath: string;
+  tiktokSelectorsPath: string;
   geminiApiKey: string;
   geminiModel: string;
   videoProvider: ClipProviderType;
@@ -30,14 +35,27 @@ export interface AppConfig {
   flowModelPreference: string;
   flowGenerationTimeoutMs: number;
   flowSceneDelayMs: number;
-  ttsProvider: 'auto' | 'edge' | 'gemini' | 'macos';
+  ttsProvider: TtsProviderType;
+  ttsKokoroVoice: string;
+  ttsKokoroDtype: KokoroDtype;
+  ttsSpeed: number;
   ttsVoice: string;
   ttsMacVoice: string;
+  ttsMacWpm: number;
   ttsRate: string;
   youtubeStudioUrl: string;
   youtubeScheduleTimezone: string;
   youtubeScheduleTimes: string[];
   youtubePlaylistPrefix: string;
+  facebookPageId: string;
+  facebookPageUrl: string;
+  facebookReelsComposerUrl: string;
+  facebookScheduleTimezone: string;
+  facebookScheduleTimes: string[];
+  tiktokChannelUrl: string;
+  tiktokStudioUrl: string;
+  tiktokScheduleTimezone: string;
+  tiktokScheduleTimes: string[];
 }
 
 function resolveMaybeRelative(value: string, fallback: string): string {
@@ -51,10 +69,22 @@ function resolveOptionalPath(value?: string): string {
   return path.isAbsolute(raw) ? raw : path.resolve(PROJECT_ROOT, raw);
 }
 
-function parseTtsProvider(raw?: string): AppConfig['ttsProvider'] {
+export function parseTtsProvider(raw?: string): TtsProviderType {
   const v = (raw ?? 'auto').trim().toLowerCase();
-  if (v === 'edge' || v === 'gemini' || v === 'macos') return v;
+  if (v === 'kokoro' || v === 'edge' || v === 'gemini' || v === 'macos') return v;
   return 'auto';
+}
+
+export function parseKokoroDtype(raw?: string): KokoroDtype {
+  const v = (raw ?? 'q8').trim().toLowerCase();
+  if (v === 'fp32' || v === 'fp16' || v === 'q8' || v === 'q4' || v === 'q4f16') return v;
+  return 'q8';
+}
+
+export function parseTtsSpeed(raw?: string, fallback = 0.88): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1.5, Math.max(0.5, Number(n.toFixed(2))));
 }
 
 export function parseVideoProvider(raw?: string): ClipProviderType {
@@ -74,16 +104,80 @@ function parseLocalImageModel(raw?: string): LocalImageModel {
   return 'z-image-turbo';
 }
 
+export function parsePublishPlatforms(raw?: string): PublishPlatform[] {
+  if (!raw || raw.trim() === '' || raw.trim().toLowerCase() === 'all') {
+    return [...ALL_PUBLISH_PLATFORMS];
+  }
+
+  const seen = new Set<PublishPlatform>();
+  const tokens = raw
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+
+  for (const token of tokens) {
+    if (token === 'all') {
+      for (const p of ALL_PUBLISH_PLATFORMS) seen.add(p);
+    } else if (token === 'youtube' || token === 'yt') {
+      seen.add('youtube');
+    } else if (token === 'facebook' || token === 'fb') {
+      seen.add('facebook');
+    } else if (token === 'tiktok' || token === 'tt') {
+      seen.add('tiktok');
+    } else {
+      throw new Error(
+        `Invalid publish platform "${token}". Allowed: youtube (yt), facebook (fb), tiktok (tt), all.`,
+      );
+    }
+  }
+
+  if (seen.size === 0) {
+    return [...ALL_PUBLISH_PLATFORMS];
+  }
+
+  return ALL_PUBLISH_PLATFORMS.filter((p) => seen.has(p));
+}
+
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-export function loadConfig(): AppConfig {
-  const rawTimes = (process.env.YOUTUBE_SCHEDULE_TIMES ?? '19:00')
+function parseTimeList(raw: string | undefined, fallback: string[]): string[] {
+  const parsed = (raw ?? '')
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean);
+  return parsed.length > 0 ? parsed : fallback;
+}
+
+export function loadConfig(): AppConfig {
+  const youtubeScheduleTimes = parseTimeList(process.env.YOUTUBE_SCHEDULE_TIMES, ['19:00']);
+  const facebookPageId = (process.env.FACEBOOK_PAGE_ID ?? '61593581220023').trim();
+  const facebookPageUrl = (
+    process.env.FACEBOOK_PAGE_URL ?? `https://www.facebook.com/profile.php?id=${facebookPageId}`
+  ).trim();
+  const facebookReelsComposerUrl = (
+    process.env.FACEBOOK_REELS_COMPOSER_URL ?? 'https://www.facebook.com/reels/create'
+  ).trim();
+  const facebookScheduleTimezone = (
+    process.env.FACEBOOK_SCHEDULE_TIMEZONE ??
+    process.env.YOUTUBE_SCHEDULE_TIMEZONE ??
+    'Asia/Ho_Chi_Minh'
+  ).trim();
+  const facebookScheduleTimes = parseTimeList(
+    process.env.FACEBOOK_SCHEDULE_TIMES,
+    youtubeScheduleTimes,
+  );
+  const tiktokScheduleTimezone = (
+    process.env.TIKTOK_SCHEDULE_TIMEZONE ??
+    process.env.YOUTUBE_SCHEDULE_TIMEZONE ??
+    'Asia/Ho_Chi_Minh'
+  ).trim();
+  const tiktokScheduleTimes = parseTimeList(
+    process.env.TIKTOK_SCHEDULE_TIMES,
+    youtubeScheduleTimes,
+  );
 
   const localImageModel = parseLocalImageModel(process.env.LOCAL_IMAGE_MODEL);
   const defaultSteps = localImageModel === 'schnell' ? 4 : 9;
@@ -97,6 +191,8 @@ export function loadConfig(): AppConfig {
     chromeProfileDir: resolveMaybeRelative(process.env.CHROME_PROFILE_DIR ?? '', './.chrome-profile'),
     flowSelectorsPath: path.resolve(PROJECT_ROOT, 'config/flow-selectors.json'),
     youtubeSelectorsPath: path.resolve(PROJECT_ROOT, 'config/youtube-studio-selectors.json'),
+    facebookSelectorsPath: path.resolve(PROJECT_ROOT, 'config/facebook-reels-selectors.json'),
+    tiktokSelectorsPath: path.resolve(PROJECT_ROOT, 'config/tiktok-studio-selectors.json'),
     geminiApiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
     geminiModel: (process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),
     videoProvider: parseVideoProvider(process.env.VIDEO_PROVIDER),
@@ -112,12 +208,27 @@ export function loadConfig(): AppConfig {
     flowGenerationTimeoutMs: Number(process.env.FLOW_GENERATION_TIMEOUT_MS ?? 240_000),
     flowSceneDelayMs: Number(process.env.FLOW_SCENE_DELAY_MS ?? 5_000),
     ttsProvider: parseTtsProvider(process.env.TTS_PROVIDER),
+    ttsKokoroVoice: (process.env.TTS_KOKORO_VOICE ?? 'af_heart').trim(),
+    ttsKokoroDtype: parseKokoroDtype(process.env.TTS_KOKORO_DTYPE),
+    ttsSpeed: parseTtsSpeed(process.env.TTS_SPEED, 0.88),
     ttsVoice: (process.env.TTS_VOICE ?? 'en-US-AndrewMultilingualNeural').trim(),
     ttsMacVoice: (process.env.TTS_MAC_VOICE ?? 'Samantha').trim(),
-    ttsRate: (process.env.TTS_RATE ?? '+0%').trim(),
+    ttsMacWpm: parsePositiveInt(process.env.TTS_MAC_WPM, 145),
+    ttsRate: (process.env.TTS_RATE ?? '-12%').trim(),
     youtubeStudioUrl: (process.env.YOUTUBE_STUDIO_URL ?? 'https://studio.youtube.com').trim(),
     youtubeScheduleTimezone: (process.env.YOUTUBE_SCHEDULE_TIMEZONE ?? 'Asia/Ho_Chi_Minh').trim(),
-    youtubeScheduleTimes: rawTimes.length > 0 ? rawTimes : ['19:00'],
+    youtubeScheduleTimes,
     youtubePlaylistPrefix: (process.env.YOUTUBE_PLAYLIST_PREFIX ?? 'English Shorts').trim(),
+    facebookPageId,
+    facebookPageUrl,
+    facebookReelsComposerUrl,
+    facebookScheduleTimezone,
+    facebookScheduleTimes,
+    tiktokChannelUrl: (process.env.TIKTOK_CHANNEL_URL ?? 'https://www.tiktok.com/@learn.with.bi').trim(),
+    tiktokStudioUrl: (
+      process.env.TIKTOK_STUDIO_URL ?? 'https://www.tiktok.com/tiktokstudio/upload?from=webapp'
+    ).trim(),
+    tiktokScheduleTimezone,
+    tiktokScheduleTimes,
   };
 }

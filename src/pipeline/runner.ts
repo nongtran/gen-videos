@@ -5,11 +5,14 @@ import type { EnrichedVocabItem } from '../types/vocab.js';
 import type {
   ClipProviderType,
   JobState,
+  PublishPlatform,
   PublishVisibility,
   Storyboard,
   YouTubeMetadata,
 } from '../types/pipeline.js';
+import { ALL_PUBLISH_PLATFORMS } from '../types/pipeline.js';
 import { createStoryboard, saveStoryboardArtifacts } from '../planner/storyboardPlanner.js';
+import { openPersistentChrome } from '../flow/browserSession.js';
 import { GoogleFlowDriver, MockFlowDriver, type VideoClipProvider } from '../flow/flowDriver.js';
 import {
   GeminiApiImageGenerator,
@@ -19,16 +22,30 @@ import { KenBurnsImageClipProvider } from '../media/imageClipProvider.js';
 import { generateStoryboardTts } from '../tts/ttsGenerator.js';
 import { renderStoryboardOverlays } from '../renderer/overlayRenderer.js';
 import { composeShortVideo } from '../composer/ffmpegComposer.js';
-import { ScheduleLedgerStore } from '../publisher/scheduleLedger.js';
+import { createPlatformLedgerStore, type ComputedSlot } from '../publisher/scheduleLedger.js';
 import { YouTubeStudioPublisher } from '../publisher/youtubeStudioPublisher.js';
+import { FacebookReelsPublisher } from '../publisher/facebookReelsPublisher.js';
+import { TikTokStudioPublisher } from '../publisher/tiktokStudioPublisher.js';
 import {
   archivePublishedJobDir,
   createInitialJobState,
   getJobDir,
+  getPlatformPublishState,
   loadJobState,
   resolveExistingJob,
   saveJobState,
 } from './stateStore.js';
+import { updateSummaryFile } from './summaryReport.js';
+
+async function safeRefreshSummary(config: AppConfig): Promise<void> {
+  try {
+    const { summaryPath } = await updateSummaryFile(config);
+    console.log(`  ↳ Updated summary: ${summaryPath}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`[warn] Failed to update summary file: ${message}`);
+  }
+}
 
 export interface GenerateJobOptions {
   videoProvider?: ClipProviderType;
@@ -37,6 +54,7 @@ export interface GenerateJobOptions {
   useGeminiPrompts?: boolean;
   force?: boolean;
   publish?: boolean;
+  platforms?: PublishPlatform[];
   visibility?: PublishVisibility;
   scheduleAt?: string;
   dryRunPublish?: boolean;
@@ -79,6 +97,7 @@ export function createVideoClipProvider(
 }
 
 export interface PublishJobOptions {
+  platforms?: PublishPlatform[];
   visibility?: PublishVisibility;
   scheduleAt?: string;
   dryRun?: boolean;
@@ -126,9 +145,16 @@ export async function runGenerateJob(
   if (!options.force && alreadyComposed && existingState.finalVideoPath) {
     try {
       await fs.access(existingState.finalVideoPath);
-      if (options.publish && existingState.youtube.status !== 'published') {
-        console.log(`[resume-publish] ${vocab.word} (${vocab.id}) already composed; publishing to YouTube...`);
+      const targetPlatforms = options.platforms ?? [...ALL_PUBLISH_PLATFORMS];
+      const hasPendingPlatform = targetPlatforms.some(
+        (p) => getPlatformPublishState(existingState, p).status !== 'published',
+      );
+      if (options.publish && hasPendingPlatform) {
+        console.log(
+          `[resume-publish] ${vocab.word} (${vocab.id}) already composed; publishing to ${targetPlatforms.join(', ')}...`,
+        );
         return runPublishJob(vocab.id, config, {
+          platforms: targetPlatforms,
           visibility: options.visibility ?? 'schedule',
           scheduleAt: options.scheduleAt,
           dryRun: options.dryRunPublish,
@@ -201,15 +227,19 @@ export async function runGenerateJob(
 
     // 3. Generate US English TTS voiceovers
     console.log(
-      `[stage 3/5] Generating US English TTS (provider=${options.mockTts ? 'mock-sine' : config.ttsProvider})...`,
+      `[stage 3/5] Generating US English TTS (provider=${options.mockTts ? 'mock-sine' : config.ttsProvider}, speed=${config.ttsSpeed}x)...`,
     );
     const tts = await generateStoryboardTts(
       storyboard,
       jobDir,
       {
         provider: config.ttsProvider,
+        kokoroVoice: config.ttsKokoroVoice,
+        kokoroDtype: config.ttsKokoroDtype,
+        speed: config.ttsSpeed,
         voice: config.ttsVoice,
         macVoice: config.ttsMacVoice,
+        macWpm: config.ttsMacWpm,
         baseRate: config.ttsRate,
         geminiApiKey: config.geminiApiKey,
         useMock: options.mockTts,
@@ -219,7 +249,9 @@ export async function runGenerateJob(
     state.tts = tts;
     await saveJobState(jobDir, state);
     for (const t of tts) {
-      console.log(`  ✓ TTS Scene ${t.sceneIndex} (${t.durationSec?.toFixed(2)}s, rate=${t.rateUsed})`);
+      console.log(
+        `  ✓ TTS Scene ${t.sceneIndex} (${t.durationSec?.toFixed(2)}s, voice=${t.voice}, rate=${t.rateUsed})`,
+      );
     }
 
     // 4. Render 4 transparent RGBA PNG overlays via Chromium
@@ -246,10 +278,12 @@ export async function runGenerateJob(
     console.log(
       `✓ Done: ${composed.outputPath} (${composed.width}x${composed.height}, ${composed.durationSec.toFixed(2)}s)`,
     );
+    await safeRefreshSummary(config);
 
-    // 6. Optional YouTube Studio Auto-Publish
+    // 6. Optional Multi-Platform Auto-Publish (YouTube / Facebook / TikTok)
     if (options.publish) {
       state = await runPublishJob(vocab.id, config, {
+        platforms: options.platforms ?? [...ALL_PUBLISH_PLATFORMS],
         visibility: options.visibility ?? 'schedule',
         scheduleAt: options.scheduleAt,
         dryRun: options.dryRunPublish,
@@ -286,8 +320,12 @@ export async function runComposeOnlyJob(
     jobDir,
     {
       provider: config.ttsProvider,
+      kokoroVoice: config.ttsKokoroVoice,
+      kokoroDtype: config.ttsKokoroDtype,
+      speed: config.ttsSpeed,
       voice: config.ttsVoice,
       macVoice: config.ttsMacVoice,
+      macWpm: config.ttsMacWpm,
       baseRate: config.ttsRate,
       geminiApiKey: config.geminiApiKey,
       useMock: options.mockTts,
@@ -295,6 +333,11 @@ export async function runComposeOnlyJob(
     options.forceTts ? undefined : state.tts,
   );
   state.tts = tts;
+  for (const t of tts) {
+    console.log(
+      `  ✓ TTS Scene ${t.sceneIndex} (${t.durationSec?.toFixed(2)}s, voice=${t.voice}, rate=${t.rateUsed})`,
+    );
+  }
 
   const overlays = await renderStoryboardOverlays(storyboard, jobDir);
   state.overlayPaths = overlays;
@@ -316,6 +359,7 @@ export async function runComposeOnlyJob(
   console.log(
     `✓ Re-composed: ${composed.outputPath} (${composed.width}x${composed.height}, ${composed.durationSec.toFixed(2)}s)`,
   );
+  await safeRefreshSummary(config);
   return state;
 }
 
@@ -328,63 +372,230 @@ export async function runPublishJob(
   if (!resolved || !resolved.state.finalVideoPath) {
     throw new Error(`No composed final.mp4 found for "${vocabId}". Run \`generate\` first.`);
   }
-  const { jobDir, state, isArchived } = resolved;
-  const videoPath = resolved.state.finalVideoPath;
+  let currentJobDir = resolved.jobDir;
+  let currentState = resolved.state;
+  let isArchived = resolved.isArchived;
+  let videoPath = resolved.state.finalVideoPath;
 
-  if (state.youtube.status === 'published' && !options.force && !options.dryRun) {
-    console.log(
-      `[youtube][skip] ${state.word} (${vocabId}) already published (${state.youtube.videoUrl ?? 'scheduled'}). Use --force to re-upload.`,
-    );
-    return state;
+  const requestedPlatforms =
+    options.platforms && options.platforms.length > 0
+      ? options.platforms
+      : [...ALL_PUBLISH_PLATFORMS];
+
+  const pendingPlatforms: PublishPlatform[] = [];
+  for (const platform of requestedPlatforms) {
+    const existing = getPlatformPublishState(currentState, platform);
+    if (existing.status === 'published' && !options.force && !options.dryRun) {
+      console.log(
+        `[${platform}][skip] ${currentState.word} (${vocabId}) already published (${existing.videoUrl ?? 'scheduled'}). Use --force to re-upload.`,
+      );
+    } else {
+      pendingPlatforms.push(platform);
+    }
   }
 
-  const metadataRaw = await fs.readFile(path.join(jobDir, 'metadata.json'), 'utf-8');
+  if (pendingPlatforms.length === 0) {
+    return currentState;
+  }
+
+  const metadataRaw = await fs.readFile(path.join(currentJobDir, 'metadata.json'), 'utf-8');
   const metadata = JSON.parse(metadataRaw) as YouTubeMetadata;
-
   const visibility = options.visibility ?? 'schedule';
-  const ledgerStore = new ScheduleLedgerStore(
-    config.outputDir,
-    config.youtubeScheduleTimezone,
-    config.youtubeScheduleTimes,
-  );
 
-  const scheduleSlot =
-    visibility === 'schedule' ? await ledgerStore.previewNextSlot(options.scheduleAt) : undefined;
+  // Compute slots up-front so horizon errors (e.g. TikTok 10d / Facebook 29d) fail fast before opening Chrome
+  const slotByPlatform = new Map<PublishPlatform, ComputedSlot | undefined>();
+  const ledgerByPlatform = new Map<PublishPlatform, ReturnType<typeof createPlatformLedgerStore>>();
 
-  const publisher = new YouTubeStudioPublisher(config);
-  const result = await publisher.publish({
-    videoPath,
-    metadata,
-    visibility,
-    scheduleSlot,
-    dryRun: options.dryRun,
-  });
+  const platformErrors: Array<{ platform: PublishPlatform; error: string }> = [];
+  const runnablePlatforms: PublishPlatform[] = [];
 
-  if (!options.dryRun) {
-    state.youtube = result;
-    let finalState = state;
-    if (result.status === 'published') {
-      state.status = 'published';
-      if (scheduleSlot) {
-        await ledgerStore.recordPublishedSlot(vocabId, state.word, scheduleSlot, result.videoUrl);
-      }
-      if (!isArchived) {
-        const archived = await archivePublishedJobDir(config.outputDir, vocabId, state);
-        finalState = archived.updatedState;
-        console.log(`  ↳ Archived to ${archived.archivedDir}`);
-      } else {
-        await saveJobState(jobDir, state);
+  for (const platform of pendingPlatforms) {
+    const ledgerStore = createPlatformLedgerStore(platform, config);
+    ledgerByPlatform.set(platform, ledgerStore);
+    if (visibility === 'schedule') {
+      try {
+        const slot = await ledgerStore.previewNextSlot(options.scheduleAt);
+        slotByPlatform.set(platform, slot);
+        runnablePlatforms.push(platform);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        platformErrors.push({ platform, error: msg });
+        console.error(`[${platform}][error] ${currentState.word} (${vocabId}): ${msg}`);
       }
     } else {
-      await saveJobState(jobDir, state);
+      slotByPlatform.set(platform, undefined);
+      runnablePlatforms.push(platform);
     }
-    console.log(
-      `✓ YouTube Studio ${visibility}: ${finalState.word} -> ${result.videoUrl ?? '(URL pending)'}${
-        scheduleSlot ? ` @ ${scheduleSlot.localDate} ${scheduleSlot.localTime} ${scheduleSlot.timezone}` : ''
-      }`,
-    );
-    return finalState;
   }
 
-  return state;
+  if (runnablePlatforms.length === 0) {
+    if (platformErrors.length > 0) {
+      throw new Error(
+        platformErrors.map((e) => `[${e.platform}] ${e.error}`).join(' | '),
+      );
+    }
+    return currentState;
+  }
+
+  const sharedContext = options.dryRun
+    ? undefined
+    : await openPersistentChrome(config.chromeProfileDir);
+
+  let anyPublished = false;
+
+  try {
+    for (const platform of runnablePlatforms) {
+      const scheduleSlot = slotByPlatform.get(platform);
+      const ledgerStore = ledgerByPlatform.get(platform)!;
+
+      try {
+        if (platform === 'youtube') {
+          const publisher = new YouTubeStudioPublisher(config, sharedContext);
+          const result = await publisher.publish({
+            videoPath,
+            metadata,
+            visibility,
+            scheduleSlot,
+            dryRun: options.dryRun,
+          });
+
+          if (!options.dryRun) {
+            currentState.youtube = result;
+            if (result.status === 'published') {
+              anyPublished = true;
+              currentState.status = 'published';
+              if (scheduleSlot) {
+                await ledgerStore.recordPublishedSlot(
+                  vocabId,
+                  currentState.word,
+                  scheduleSlot,
+                  result.videoUrl,
+                );
+              }
+              if (!isArchived) {
+                const archived = await archivePublishedJobDir(
+                  config.outputDir,
+                  vocabId,
+                  currentState,
+                );
+                currentJobDir = archived.archivedDir;
+                currentState = archived.updatedState;
+                videoPath = currentState.finalVideoPath ?? videoPath;
+                isArchived = true;
+                console.log(`  ↳ Archived to ${archived.archivedDir}`);
+              } else {
+                await saveJobState(currentJobDir, currentState);
+              }
+            } else {
+              await saveJobState(currentJobDir, currentState);
+            }
+            console.log(
+              `✓ YouTube Studio ${visibility}: ${currentState.word} -> ${result.videoUrl ?? '(URL pending)'}${
+                scheduleSlot
+                  ? ` @ ${scheduleSlot.localDate} ${scheduleSlot.localTime} ${scheduleSlot.timezone}`
+                  : ''
+              }`,
+            );
+          }
+        } else if (platform === 'facebook') {
+          const publisher = new FacebookReelsPublisher(config, sharedContext);
+          const result = await publisher.publish({
+            videoPath,
+            metadata,
+            visibility,
+            scheduleSlot,
+            dryRun: options.dryRun,
+          });
+
+          if (!options.dryRun) {
+            currentState.facebook = result;
+            if (result.status === 'published') {
+              anyPublished = true;
+              if (scheduleSlot) {
+                await ledgerStore.recordPublishedSlot(
+                  vocabId,
+                  currentState.word,
+                  scheduleSlot,
+                  result.videoUrl,
+                );
+              }
+            }
+            await saveJobState(currentJobDir, currentState);
+            console.log(
+              `✓ Facebook Reels ${visibility}: ${currentState.word} -> ${result.videoUrl ?? config.facebookPageUrl}${
+                scheduleSlot
+                  ? ` @ ${scheduleSlot.localDate} ${scheduleSlot.localTime} ${scheduleSlot.timezone}`
+                  : ''
+              }`,
+            );
+          }
+        } else if (platform === 'tiktok') {
+          const publisher = new TikTokStudioPublisher(config, sharedContext);
+          const result = await publisher.publish({
+            videoPath,
+            metadata,
+            visibility,
+            scheduleSlot,
+            dryRun: options.dryRun,
+          });
+
+          if (!options.dryRun) {
+            currentState.tiktok = result;
+            if (result.status === 'published') {
+              anyPublished = true;
+              if (scheduleSlot) {
+                await ledgerStore.recordPublishedSlot(
+                  vocabId,
+                  currentState.word,
+                  scheduleSlot,
+                  result.videoUrl,
+                );
+              }
+            }
+            await saveJobState(currentJobDir, currentState);
+            console.log(
+              `✓ TikTok Studio ${visibility}: ${currentState.word} -> ${result.videoUrl ?? config.tiktokChannelUrl}${
+                scheduleSlot
+                  ? ` @ ${scheduleSlot.localDate} ${scheduleSlot.localTime} ${scheduleSlot.timezone}`
+                  : ''
+              }`,
+            );
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        platformErrors.push({ platform, error: msg });
+        console.error(`[${platform}][error] Failed publishing ${currentState.word} (${vocabId}): ${msg}`);
+        if (!options.dryRun) {
+          const failedState = {
+            ...getPlatformPublishState(currentState, platform),
+            status: 'failed' as const,
+            error: msg,
+          };
+          if (platform === 'youtube') {
+            currentState.youtube = failedState;
+          } else {
+            currentState[platform] = failedState;
+          }
+          await saveJobState(currentJobDir, currentState);
+        }
+      }
+    }
+  } finally {
+    if (sharedContext) {
+      await sharedContext.close();
+    }
+  }
+
+  if (!options.dryRun && anyPublished) {
+    await safeRefreshSummary(config);
+  }
+
+  if (platformErrors.length > 0) {
+    throw new Error(
+      platformErrors.map((e) => `[${e.platform}] ${e.error}`).join(' | '),
+    );
+  }
+
+  return currentState;
 }

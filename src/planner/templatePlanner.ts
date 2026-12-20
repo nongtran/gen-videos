@@ -116,14 +116,26 @@ function capitalizeWord(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+const DANGLING_END_WORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'of', 'to', 'for', 'with',
+  'in', 'on', 'at', 'by', 'from', 'as', 'into', 'that', 'which', 'who', 'where',
+]);
+
 function shortenDefinitionForRecap(definitionEn: string): string {
   const cleaned = definitionEn.trim().replace(/\.$/, '');
   const firstClause = cleaned.split(';')[0]?.trim() ?? cleaned;
   const words = firstClause.split(/\s+/);
-  if (words.length <= 10) {
+  if (words.length <= 14) {
     return firstClause;
   }
-  return `${words.slice(0, 10).join(' ')}`;
+  const sliced = words.slice(0, 14);
+  while (
+    sliced.length > 5 &&
+    DANGLING_END_WORDS.has(sliced[sliced.length - 1]!.replace(/,+$/, '').toLowerCase())
+  ) {
+    sliced.pop();
+  }
+  return sliced.join(' ').replace(/[,;:\-]+$/, '').trim();
 }
 
 function sanitizeHashtag(input: string): string {

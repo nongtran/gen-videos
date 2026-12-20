@@ -89,14 +89,25 @@ export interface TtsArtifact {
 
 export type PublishVisibility = 'schedule' | 'private' | 'unlisted' | 'public';
 
-export interface YouTubePublishState {
+export type PublishPlatform = 'youtube' | 'facebook' | 'tiktok';
+
+export const ALL_PUBLISH_PLATFORMS: readonly PublishPlatform[] = [
+  'youtube',
+  'facebook',
+  'tiktok',
+] as const;
+
+export interface PlatformPublishState {
   status: 'not_published' | 'published' | 'failed';
   visibility?: PublishVisibility;
   scheduledAt?: string;
   videoUrl?: string;
-  playlistName?: string;
   publishedAt?: string;
   error?: string;
+}
+
+export interface YouTubePublishState extends PlatformPublishState {
+  playlistName?: string;
 }
 
 export interface JobState {
@@ -116,6 +127,8 @@ export interface JobState {
   finalVideoPath?: string;
   finalDurationSec?: number;
   youtube: YouTubePublishState;
+  facebook?: PlatformPublishState;
+  tiktok?: PlatformPublishState;
   updatedAt: string;
   lastError?: string;
 }

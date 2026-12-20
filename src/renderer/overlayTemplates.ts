@@ -223,38 +223,49 @@ function wrapPage(bodyHtml: string, storyboard: Storyboard): string {
       color: #E2E8F0;
     }
 
-    .tip-body {
-      font-size: 38px;
-      font-weight: 700;
-      line-height: 1.38;
-      color: #FFFFFF;
-      margin-bottom: 24px;
-    }
     .recap-strip {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      gap: 16px;
-      padding: 18px 24px;
-      border-radius: 20px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 16px;
     }
     .recap-word {
-      font-size: 34px;
-      font-weight: 800;
+      font-size: 40px;
+      font-weight: 900;
       color: ${palette.accent};
+      letter-spacing: -0.01em;
     }
     .recap-ipa {
       font-family: "Lucida Grande", "Arial Unicode MS", -apple-system, sans-serif;
       font-size: 28px;
       color: #CBD5E1;
     }
-    .cta-line {
-      margin-top: 20px;
-      font-size: 28px;
+    .def-en {
+      font-size: 38px;
+      font-weight: 800;
+      line-height: 1.32;
+      color: #FFFFFF;
+      margin-bottom: 14px;
+    }
+    .def-vi {
+      font-size: 34px;
       font-weight: 700;
+      line-height: 1.32;
       color: #FEF08A;
+    }
+    .tip-note {
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.38;
+      color: #E2E8F0;
+    }
+    .cta-line {
+      margin-top: 16px;
+      font-size: 26px;
+      font-weight: 700;
+      color: ${palette.accent};
       letter-spacing: 0.01em;
     }
 
@@ -327,17 +338,40 @@ export function renderScene2ExampleHtml(storyboard: Storyboard): string {
   return wrapPage(html, storyboard);
 }
 
+/**
+ * Extracts the exact English definition spoken in Scene 3 TTS (`"${word}. ${shortDef}."`),
+ * falling back to `storyboard.definitionEn`, and normalizes leading capitalization & period.
+ */
+export function extractScene3SpokenDefinition(storyboard: Storyboard): string {
+  const ttsText = storyboard.scenes[2]?.ttsText?.trim() ?? '';
+  const wordPrefix = new RegExp(`^${escapeRegExp(storyboard.word.trim())}\\s*[.:!?-]+\\s*`, 'i');
+  const fromTts = ttsText ? ttsText.replace(wordPrefix, '').trim() : '';
+  const raw = fromTts && fromTts.toLowerCase() !== storyboard.word.trim().toLowerCase()
+    ? fromTts
+    : storyboard.definitionEn.trim();
+
+  if (!raw) return '';
+  const capitalized = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return /[.!?]$/.test(capitalized) ? capitalized : `${capitalized}.`;
+}
+
 export function renderScene3TipHtml(storyboard: Storyboard): string {
+  const spokenDefEn = extractScene3SpokenDefinition(storyboard);
+  const tipBlock = storyboard.usageTip.trim()
+    ? `<div class="divider"></div><div class="tip-note">💡 ${escapeHtml(storyboard.usageTip)}</div>`
+    : '';
   const html = `
-    <div class="scene-tag">3 / 3 • MẸO DÙNG</div>
+    <div class="scene-tag">3 / 3 • ĐỊNH NGHĨA</div>
     <div class="card-anchor">
       <div class="glass-card">
-        <div class="kicker">💡 Ghi nhớ nhanh</div>
-        <div class="tip-body">${escapeHtml(storyboard.usageTip)}</div>
+        <div class="kicker">📖 Giải nghĩa &amp; Ghi nhớ</div>
         <div class="recap-strip">
           <span class="recap-word">${escapeHtml(storyboard.word)}</span>
           <span class="recap-ipa">${escapeHtml(storyboard.ipa)}</span>
         </div>
+        <div class="def-en">${escapeHtml(spokenDefEn)}</div>
+        <div class="def-vi">→ ${escapeHtml(storyboard.meaningVi)}</div>
+        ${tipBlock}
         <div class="cta-line">★ Lưu video để ôn 1 từ mới mỗi ngày!</div>
       </div>
     </div>

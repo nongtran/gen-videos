@@ -8,12 +8,12 @@ You can also switch seamlessly between clip providers at any time via `--provide
 
 - Node.js `>= 18.18` (Node 20/22 recommended)
 - `ffmpeg` & `ffprobe` available in `PATH`
-- **For the default zero-cost local mode without Google Flow (Apple Silicon)**: `uv` + `mflux` (one-time setup):
+- **For zero-cost local video generation (Apple Silicon, default Python pipeline)**: `uv` + Python 3.12 venv (`mflux` in-process + `kokoro-onnx` + `h264_videotoolbox`):
   ```bash
   brew install uv
-  uv tool install --python 3.12 mflux
+  uv sync --directory py_pipeline --python 3.12 --extra dev
   ```
-- Google Chrome at `/Applications/Google Chrome.app` (only required when using `--publish` for YouTube Studio or `--provider flow`)
+- Google Chrome at `/Applications/Google Chrome.app` (used for HTML→PNG overlays and `--publish` browser automation)
 
 ## Quick Start
 
@@ -41,47 +41,78 @@ npm run cli -- publish --word boundary --dry-run
 
 The final video is saved to `output/<vocab-id>/final.mp4`.
 
-### 2. One-time sign-in for Google Flow & YouTube Studio
+### 2. One-time sign-in for YouTube Studio, Facebook Page (Meta Business Suite) & TikTok Studio
 
 ```bash
 npm run cli -- auth
+# Or open specific platform(s) only:
+npm run cli -- auth --platform facebook,tiktok
 ```
 
-This opens Chrome with a local profile at `.chrome-profile/` (gitignored). Sign in to your Google AI Pro/Ultra account in the Google Flow tab, verify the target channel in the YouTube Studio tab, and then press **ENTER** in the terminal.
+This opens Chrome with a local profile at `.chrome-profile/` (gitignored). Sign in to:
+- **YouTube Studio** (`https://studio.youtube.com`)
+- **Meta Business Suite** for your Facebook Page (`https://www.facebook.com/profile.php?id=61593581220023`)
+- **TikTok Studio** for `@learn.with.bi` (`https://www.tiktok.com/@learn.with.bi`)
 
-### 3. Calibrate selectors (if Google Flow or YouTube Studio UI changes)
+Then press **ENTER** in the terminal to save the session.
+
+### 3. Calibrate selectors (if YouTube, Meta Business Suite, or TikTok UI changes)
 
 ```bash
 npm run cli -- inspect-flow
 npm run cli -- inspect-youtube
+npm run cli -- inspect-facebook
+npm run cli -- inspect-tiktok
 ```
 
-DOM snapshots and screenshots are saved to `output/_debug/`. Update the corresponding selectors in `config/flow-selectors.json` or `config/youtube-studio-selectors.json` without changing any code.
+DOM snapshots and screenshots are saved to `output/_debug/`. Update the corresponding selectors in `config/flow-selectors.json`, `config/youtube-studio-selectors.json`, `config/facebook-reels-selectors.json`, or `config/tiktok-studio-selectors.json` without changing any code.
 
-### 4. Generate zero-cost local videos (9:16 AI Images + FFmpeg Ken Burns — no Google Flow required)
+### 4. Generate zero-cost local videos (Default: Python MLX + VideoToolbox Pipeline)
+
+`npm run cli -- generate` and `npm run cli -- compose` automatically route to the **Python video generation pipeline** (`py_pipeline/`, in-process `mflux` + GPU/CPU overlap + `h264_videotoolbox`) and seamlessly hand off to the Node.js multi-platform publisher when `--publish` is set. Pass `--engine node` anytime to fall back to the legacy Node.js generator.
 
 ```bash
-# Verify that mflux + FFmpeg are ready
-npm run cli -- check-local-image
+# Verify that Python in-process mflux, kokoro-onnx, and FFmpeg are ready
+npm run py:check
 
-# Generate 1 complete 20s video (zero cost, no Chrome window)
+# Generate 1 complete 20s video (default Python pipeline, zero cost)
 npm run cli -- generate --word boundary
 
-# Batch-generate 3 B2-level words and auto-schedule them on YouTube Shorts
+# Batch-generate 3 B2-level words (loads mflux ONCE for the whole batch) and auto-schedule
 npm run cli -- generate --level B2 --limit 3 --publish
+
+# Or invoke the Python CLI directly
+npm run py:generate -- --word boundary
 
 # Switch providers anytime (local-image | gemini-image | flow | mock)
 npm run cli -- generate --word boundary --provider gemini-image
 npm run cli -- generate --word boundary --provider flow
 
-# Re-compose subtitles / FFmpeg only using 3 existing clips
+# Re-compose subtitles / FFmpeg only using 3 existing clips (2.4x faster via Python + VideoToolbox)
 npm run cli -- compose --word boundary
 
-# Publish all rendered videos that have not been scheduled yet
+# Publish all ready videos to all 3 platforms (YouTube + Facebook Reels + TikTok)
 npm run cli -- publish --all-ready
+
+# Backfill existing videos (including archived output/published/) to Facebook & TikTok
+npm run cli -- publish --all-ready --platform facebook,tiktok --limit 10
+
+# Preview Facebook & TikTok schedule slots & captions without opening Chrome
+npm run cli -- publish --all-ready --platform facebook,tiktok --limit 3 --dry-run
+
+# Note: TikTok Studio allows scheduling up to 10 days ahead (Meta Business Suite up to 29 days).
+# Use --limit 10 for 1/day TikTok batches, or set TIKTOK_SCHEDULE_TIMES=12:00,19:00 in .env for 2/day.
+
+# Regenerate and view pipeline progress summary (auto-updated after every generate/compose/publish)
+npm run cli -- summary
 ```
 
-## Output Structure (`output/<vocab-id>/`)
+## Output Structure (`output/`)
+
+- `SUMMARY.md` — Auto-updated overview of total videos needed, created count, published count, CEFR level breakdown, and full list of published YouTube videos
+- `publish-schedule.json` — YouTube Studio schedule ledger
+- `published/<vocab-id>/` — Archived folders for published videos
+- `<vocab-id>/` — Active job artifacts:
 
 - `storyboard.json` — Detailed 3-scene script, timing, and metadata
 - `prompts.txt` — Human-readable scene prompts and TTS scripts

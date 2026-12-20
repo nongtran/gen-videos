@@ -1,0 +1,934 @@
+{
+  "generatedAt": "2026-12-20T06:55:04.536745Z",
+  "suiteA": {
+    "node-current": {
+      "iterations": [
+        {
+          "label": "SuiteA/node-current#iter1",
+          "wallSec": 20.591,
+          "realSec": 20.58,
+          "userSec": 110.97,
+          "sysSec": 3.94,
+          "peakRssMb": 1868.92,
+          "peakFootprintMb": 50.49
+        },
+        {
+          "label": "SuiteA/node-current#iter2",
+          "wallSec": 19.438,
+          "realSec": 19.43,
+          "userSec": 112.31,
+          "sysSec": 3.49,
+          "peakRssMb": 1919.88,
+          "peakFootprintMb": 49.96
+        },
+        {
+          "label": "SuiteA/node-current#iter3",
+          "wallSec": 19.333,
+          "realSec": 19.33,
+          "userSec": 115.42,
+          "sysSec": 3.55,
+          "peakRssMb": 1922.31,
+          "peakFootprintMb": 50.1
+        }
+      ],
+      "medianWallSec": 19.438,
+      "meanWallSec": 19.787,
+      "minWallSec": 19.333,
+      "peakRssMb": 1922.31,
+      "peakFootprintMb": 50.49,
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 7.01,
+        "bitrateKbps": 2941.5
+      },
+      "loudnessLufs": -14.5,
+      "visualQualityVsNode": {
+        "ssim": 1.0,
+        "psnr": null,
+        "vmaf": 100.0
+      },
+      "lastTelemetry": null,
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-a/node-current-iter3/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    },
+    "py-parity-x264": {
+      "iterations": [
+        {
+          "label": "SuiteA/py-parity-x264#iter1",
+          "wallSec": 16.715,
+          "realSec": 16.71,
+          "userSec": 110.32,
+          "sysSec": 3.83,
+          "peakRssMb": 1886.08,
+          "peakFootprintMb": 376.05,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "libx264",
+            "composeMode": "standard",
+            "parallelStages": false,
+            "planSec": 0.0007,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              1.4256,
+              1.3214,
+              1.4174
+            ],
+            "kenBurnsTotalSec": 4.1644,
+            "ttsModelLoadSec": 0.2487,
+            "ttsSec": 2.9941,
+            "overlaysSec": 0.9569,
+            "composeSec": 7.8315,
+            "totalWallSec": 15.9525
+          }
+        },
+        {
+          "label": "SuiteA/py-parity-x264#iter2",
+          "wallSec": 15.262,
+          "realSec": 15.25,
+          "userSec": 112.21,
+          "sysSec": 3.85,
+          "peakRssMb": 1896.06,
+          "peakFootprintMb": 365.86,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "libx264",
+            "composeMode": "standard",
+            "parallelStages": false,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              1.4382,
+              1.3667,
+              1.4028
+            ],
+            "kenBurnsTotalSec": 4.2077,
+            "ttsModelLoadSec": 0.2382,
+            "ttsSec": 2.0957,
+            "overlaysSec": 0.739,
+            "composeSec": 7.8335,
+            "totalWallSec": 14.881
+          }
+        },
+        {
+          "label": "SuiteA/py-parity-x264#iter3",
+          "wallSec": 15.548,
+          "realSec": 15.54,
+          "userSec": 113.39,
+          "sysSec": 3.76,
+          "peakRssMb": 1900.25,
+          "peakFootprintMb": 356.03,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "libx264",
+            "composeMode": "standard",
+            "parallelStages": false,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              1.5339,
+              1.3982,
+              1.4433
+            ],
+            "kenBurnsTotalSec": 4.3755,
+            "ttsModelLoadSec": 0.2273,
+            "ttsSec": 2.1294,
+            "overlaysSec": 0.9033,
+            "composeSec": 7.7316,
+            "totalWallSec": 15.1448
+          }
+        }
+      ],
+      "medianWallSec": 15.548,
+      "meanWallSec": 15.842,
+      "minWallSec": 15.262,
+      "peakRssMb": 1900.25,
+      "peakFootprintMb": 376.05,
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 7.01,
+        "bitrateKbps": 2941.1
+      },
+      "loudnessLufs": -14.6,
+      "visualQualityVsNode": {
+        "ssim": 1.0,
+        "psnr": null,
+        "vmaf": 98.01
+      },
+      "lastTelemetry": {
+        "vocabId": "v-b1-b2-level-un-3-emotional-su",
+        "word": "emotional support",
+        "provider": "local-image",
+        "encoder": "libx264",
+        "composeMode": "standard",
+        "parallelStages": false,
+        "planSec": 0.0001,
+        "mfluxModelLoadSec": 0.0,
+        "imageGenSec": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "imageGenTotalSec": 0.0,
+        "kenBurnsSec": [
+          1.5339,
+          1.3982,
+          1.4433
+        ],
+        "kenBurnsTotalSec": 4.3755,
+        "ttsModelLoadSec": 0.2273,
+        "ttsSec": 2.1294,
+        "overlaysSec": 0.9033,
+        "composeSec": 7.7316,
+        "totalWallSec": 15.1448
+      },
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-a/py-parity-x264-iter3/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    },
+    "py-parallel-x264": {
+      "iterations": [
+        {
+          "label": "SuiteA/py-parallel-x264#iter1",
+          "wallSec": 13.858,
+          "realSec": 13.85,
+          "userSec": 121.41,
+          "sysSec": 3.92,
+          "peakRssMb": 1894.16,
+          "peakFootprintMb": 370.11,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "libx264",
+            "composeMode": "standard",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              3.8336,
+              3.9892,
+              3.0754
+            ],
+            "kenBurnsTotalSec": 10.8983,
+            "ttsModelLoadSec": 0.3119,
+            "ttsSec": 5.7011,
+            "overlaysSec": 1.8723,
+            "composeSec": 7.7702,
+            "totalWallSec": 13.4752
+          }
+        },
+        {
+          "label": "SuiteA/py-parallel-x264#iter2",
+          "wallSec": 14.005,
+          "realSec": 14.0,
+          "userSec": 121.48,
+          "sysSec": 4.05,
+          "peakRssMb": 1882.05,
+          "peakFootprintMb": 364.66,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "libx264",
+            "composeMode": "standard",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              3.242,
+              3.2157,
+              2.2522
+            ],
+            "kenBurnsTotalSec": 8.7099,
+            "ttsModelLoadSec": 0.3465,
+            "ttsSec": 5.6492,
+            "overlaysSec": 2.6421,
+            "composeSec": 7.9622,
+            "totalWallSec": 13.6152
+          }
+        },
+        {
+          "label": "SuiteA/py-parallel-x264#iter3",
+          "wallSec": 15.248,
+          "realSec": 15.24,
+          "userSec": 120.52,
+          "sysSec": 4.03,
+          "peakRssMb": 1868.97,
+          "peakFootprintMb": 412.09,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "libx264",
+            "composeMode": "standard",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              3.8569,
+              3.8974,
+              3.2876
+            ],
+            "kenBurnsTotalSec": 11.0419,
+            "ttsModelLoadSec": 0.4819,
+            "ttsSec": 5.9425,
+            "overlaysSec": 1.7051,
+            "composeSec": 8.7982,
+            "totalWallSec": 14.7448
+          }
+        }
+      ],
+      "medianWallSec": 14.005,
+      "meanWallSec": 14.37,
+      "minWallSec": 13.858,
+      "peakRssMb": 1894.16,
+      "peakFootprintMb": 412.09,
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 7.01,
+        "bitrateKbps": 2941.1
+      },
+      "loudnessLufs": -14.6,
+      "visualQualityVsNode": {
+        "ssim": 1.0,
+        "psnr": null,
+        "vmaf": 98.01
+      },
+      "lastTelemetry": {
+        "vocabId": "v-b1-b2-level-un-3-emotional-su",
+        "word": "emotional support",
+        "provider": "local-image",
+        "encoder": "libx264",
+        "composeMode": "standard",
+        "parallelStages": true,
+        "planSec": 0.0001,
+        "mfluxModelLoadSec": 0.0,
+        "imageGenSec": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "imageGenTotalSec": 0.0,
+        "kenBurnsSec": [
+          3.8569,
+          3.8974,
+          3.2876
+        ],
+        "kenBurnsTotalSec": 11.0419,
+        "ttsModelLoadSec": 0.4819,
+        "ttsSec": 5.9425,
+        "overlaysSec": 1.7051,
+        "composeSec": 8.7982,
+        "totalWallSec": 14.7448
+      },
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-a/py-parallel-x264-iter3/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    },
+    "py-optimized-vt": {
+      "iterations": [
+        {
+          "label": "SuiteA/py-optimized-vt#iter1",
+          "wallSec": 8.019,
+          "realSec": 8.01,
+          "userSec": 39.26,
+          "sysSec": 2.05,
+          "peakRssMb": 1169.27,
+          "peakFootprintMb": 383.06,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "videotoolbox",
+            "composeMode": "standard",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              2.5419,
+              2.7893,
+              2.0993
+            ],
+            "kenBurnsTotalSec": 7.4305,
+            "ttsModelLoadSec": 0.2999,
+            "ttsSec": 2.4477,
+            "overlaysSec": 1.2433,
+            "composeSec": 4.3149,
+            "totalWallSec": 7.662
+          }
+        },
+        {
+          "label": "SuiteA/py-optimized-vt#iter2",
+          "wallSec": 8.144,
+          "realSec": 8.14,
+          "userSec": 38.03,
+          "sysSec": 1.99,
+          "peakRssMb": 1177.83,
+          "peakFootprintMb": 401.94,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "videotoolbox",
+            "composeMode": "standard",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              2.5952,
+              2.8841,
+              2.2917
+            ],
+            "kenBurnsTotalSec": 7.7711,
+            "ttsModelLoadSec": 0.2645,
+            "ttsSec": 2.2065,
+            "overlaysSec": 1.019,
+            "composeSec": 4.517,
+            "totalWallSec": 7.8317
+          }
+        },
+        {
+          "label": "SuiteA/py-optimized-vt#iter3",
+          "wallSec": 8.154,
+          "realSec": 8.15,
+          "userSec": 40.07,
+          "sysSec": 2.23,
+          "peakRssMb": 1171.56,
+          "peakFootprintMb": 381.31,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "videotoolbox",
+            "composeMode": "standard",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              2.5369,
+              2.8029,
+              2.1469
+            ],
+            "kenBurnsTotalSec": 7.4867,
+            "ttsModelLoadSec": 0.2713,
+            "ttsSec": 2.7262,
+            "overlaysSec": 1.1689,
+            "composeSec": 4.4936,
+            "totalWallSec": 7.8136
+          }
+        }
+      ],
+      "medianWallSec": 8.144,
+      "meanWallSec": 8.106,
+      "minWallSec": 8.019,
+      "peakRssMb": 1177.83,
+      "peakFootprintMb": 401.94,
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 6.66,
+        "bitrateKbps": 2794.6
+      },
+      "loudnessLufs": -14.6,
+      "visualQualityVsNode": {
+        "ssim": 0.99029,
+        "psnr": 46.5,
+        "vmaf": 94.39
+      },
+      "lastTelemetry": {
+        "vocabId": "v-b1-b2-level-un-3-emotional-su",
+        "word": "emotional support",
+        "provider": "local-image",
+        "encoder": "videotoolbox",
+        "composeMode": "standard",
+        "parallelStages": true,
+        "planSec": 0.0001,
+        "mfluxModelLoadSec": 0.0,
+        "imageGenSec": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "imageGenTotalSec": 0.0,
+        "kenBurnsSec": [
+          2.5369,
+          2.8029,
+          2.1469
+        ],
+        "kenBurnsTotalSec": 7.4867,
+        "ttsModelLoadSec": 0.2713,
+        "ttsSec": 2.7262,
+        "overlaysSec": 1.1689,
+        "composeSec": 4.4936,
+        "totalWallSec": 7.8136
+      },
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-a/py-optimized-vt-iter3/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    },
+    "py-single-pass-vt": {
+      "iterations": [
+        {
+          "label": "SuiteA/py-single-pass-vt#iter1",
+          "wallSec": 8.094,
+          "realSec": 8.09,
+          "userSec": 34.98,
+          "sysSec": 1.76,
+          "peakRssMb": 1014.38,
+          "peakFootprintMb": 366.86,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "videotoolbox",
+            "composeMode": "single-pass",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "kenBurnsTotalSec": 0.0,
+            "ttsModelLoadSec": 0.2512,
+            "ttsSec": 2.0131,
+            "overlaysSec": 0.919,
+            "composeSec": 5.7645,
+            "totalWallSec": 7.7817
+          }
+        },
+        {
+          "label": "SuiteA/py-single-pass-vt#iter2",
+          "wallSec": 8.818,
+          "realSec": 8.81,
+          "userSec": 35.08,
+          "sysSec": 1.96,
+          "peakRssMb": 1013.61,
+          "peakFootprintMb": 394.53,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "videotoolbox",
+            "composeMode": "single-pass",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "kenBurnsTotalSec": 0.0,
+            "ttsModelLoadSec": 0.2509,
+            "ttsSec": 2.4909,
+            "overlaysSec": 1.3991,
+            "composeSec": 5.9926,
+            "totalWallSec": 8.4875
+          }
+        },
+        {
+          "label": "SuiteA/py-single-pass-vt#iter3",
+          "wallSec": 8.35,
+          "realSec": 8.34,
+          "userSec": 34.64,
+          "sysSec": 1.8,
+          "peakRssMb": 1012.16,
+          "peakFootprintMb": 362.45,
+          "telemetry": {
+            "vocabId": "v-b1-b2-level-un-3-emotional-su",
+            "word": "emotional support",
+            "provider": "local-image",
+            "encoder": "videotoolbox",
+            "composeMode": "single-pass",
+            "parallelStages": true,
+            "planSec": 0.0001,
+            "mfluxModelLoadSec": 0.0,
+            "imageGenSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "imageGenTotalSec": 0.0,
+            "kenBurnsSec": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "kenBurnsTotalSec": 0.0,
+            "ttsModelLoadSec": 0.2676,
+            "ttsSec": 2.287,
+            "overlaysSec": 1.2103,
+            "composeSec": 5.7394,
+            "totalWallSec": 8.0306
+          }
+        }
+      ],
+      "medianWallSec": 8.35,
+      "meanWallSec": 8.421,
+      "minWallSec": 8.094,
+      "peakRssMb": 1014.38,
+      "peakFootprintMb": 394.53,
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 6.64,
+        "bitrateKbps": 2785.6
+      },
+      "loudnessLufs": -14.6,
+      "visualQualityVsNode": {
+        "ssim": 0.933,
+        "psnr": 29.25,
+        "vmaf": 60.98
+      },
+      "lastTelemetry": {
+        "vocabId": "v-b1-b2-level-un-3-emotional-su",
+        "word": "emotional support",
+        "provider": "local-image",
+        "encoder": "videotoolbox",
+        "composeMode": "single-pass",
+        "parallelStages": true,
+        "planSec": 0.0001,
+        "mfluxModelLoadSec": 0.0,
+        "imageGenSec": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "imageGenTotalSec": 0.0,
+        "kenBurnsSec": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "kenBurnsTotalSec": 0.0,
+        "ttsModelLoadSec": 0.2676,
+        "ttsSec": 2.287,
+        "overlaysSec": 1.2103,
+        "composeSec": 5.7394,
+        "totalWallSec": 8.0306
+      },
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-a/py-single-pass-vt-iter3/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    }
+  },
+  "suiteB": {
+    "node-current": {
+      "label": "SuiteB/node-current",
+      "wallSec": 323.034,
+      "realSec": 323.02,
+      "userSec": 145.6,
+      "sysSec": 19.37,
+      "peakRssMb": 2622.3,
+      "peakFootprintMb": 50.65,
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 7.01,
+        "bitrateKbps": 2940.6
+      },
+      "loudnessLufs": -14.5,
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-b/node-current/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    },
+    "py-parity-x264": {
+      "label": "SuiteB/py-parity-x264",
+      "wallSec": 345.44,
+      "realSec": 345.45,
+      "userSec": 138.78,
+      "sysSec": 16.67,
+      "peakRssMb": 3528.22,
+      "peakFootprintMb": 12355.27,
+      "telemetry": {
+        "vocabId": "v-b1-b2-level-un-3-emotional-su",
+        "word": "emotional support",
+        "provider": "local-image",
+        "encoder": "libx264",
+        "composeMode": "standard",
+        "parallelStages": false,
+        "planSec": 0.0008,
+        "mfluxModelLoadSec": 10.584,
+        "imageGenSec": [
+          103.9314,
+          103.1864,
+          101.5454
+        ],
+        "imageGenTotalSec": 308.6632,
+        "kenBurnsSec": [
+          2.2971,
+          1.9715,
+          3.257
+        ],
+        "kenBurnsTotalSec": 7.5257,
+        "ttsModelLoadSec": 0.4721,
+        "ttsSec": 4.6744,
+        "overlaysSec": 1.7224,
+        "composeSec": 9.1104,
+        "totalWallSec": 344.4356
+      },
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 7.01,
+        "bitrateKbps": 2941.1
+      },
+      "loudnessLufs": -14.6,
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-b/py-parity-x264/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    },
+    "py-optimized-vt": {
+      "label": "SuiteB/py-optimized-vt",
+      "wallSec": 327.46,
+      "realSec": 327.44,
+      "userSec": 47.55,
+      "sysSec": 15.39,
+      "peakRssMb": 3594.08,
+      "peakFootprintMb": 12645.41,
+      "telemetry": {
+        "vocabId": "v-b1-b2-level-un-3-emotional-su",
+        "word": "emotional support",
+        "provider": "local-image",
+        "encoder": "videotoolbox",
+        "composeMode": "standard",
+        "parallelStages": true,
+        "planSec": 0.001,
+        "mfluxModelLoadSec": 3.5565,
+        "imageGenSec": [
+          101.9251,
+          103.9833,
+          108.7033
+        ],
+        "imageGenTotalSec": 314.6116,
+        "kenBurnsSec": [
+          1.3374,
+          1.4006,
+          1.2609
+        ],
+        "kenBurnsTotalSec": 3.9989,
+        "ttsModelLoadSec": 0.3097,
+        "ttsSec": 2.6475,
+        "overlaysSec": 1.4151,
+        "composeSec": 5.2679,
+        "totalWallSec": 325.9553
+      },
+      "probe": {
+        "width": 1080,
+        "height": 1920,
+        "durationSec": 20.0,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "fileSizeMb": 6.66,
+        "bitrateKbps": 2794.6
+      },
+      "loudnessLufs": -14.6,
+      "sampleVideo": "/Users/nongtran/Documents/Working/english-video/output/_benchmark/suite-b/py-optimized-vt/v-b1-b2-level-un-3-emotional-su/final.mp4"
+    }
+  },
+  "suiteC": {
+    "node-current": {
+      "label": "SuiteC/node-current(2-batch)",
+      "wallSec": 689.462,
+      "realSec": 689.46,
+      "userSec": 293.81,
+      "sysSec": 26.39,
+      "peakRssMb": 3831.19,
+      "peakFootprintMb": 49.99,
+      "videosPerHour": 10.44,
+      "secPerVideo": 344.73,
+      "probes": {
+        "v-business-resul-3-reputation": {
+          "width": 1080,
+          "height": 1920,
+          "durationSec": 20.0,
+          "videoCodec": "h264",
+          "audioCodec": "aac",
+          "fileSizeMb": 6.57,
+          "bitrateKbps": 2757.4
+        },
+        "v-business-resul-4-increase": {
+          "width": 1080,
+          "height": 1920,
+          "durationSec": 20.0,
+          "videoCodec": "h264",
+          "audioCodec": "aac",
+          "fileSizeMb": 6.53,
+          "bitrateKbps": 2739.2
+        }
+      }
+    },
+    "py-optimized-vt": {
+      "label": "SuiteC/py-optimized-vt(2-batch)",
+      "wallSec": 632.026,
+      "realSec": 632.02,
+      "userSec": 81.53,
+      "sysSec": 27.62,
+      "peakRssMb": 3684.72,
+      "peakFootprintMb": 12681.76,
+      "telemetry": [
+        {
+          "vocabId": "v-business-resul-3-reputation",
+          "word": "reputation",
+          "provider": "local-image",
+          "encoder": "videotoolbox",
+          "composeMode": "standard",
+          "parallelStages": true,
+          "planSec": 0.0004,
+          "mfluxModelLoadSec": 3.4251,
+          "imageGenSec": [
+            110.5874,
+            111.6899,
+            102.5005
+          ],
+          "imageGenTotalSec": 324.7778,
+          "kenBurnsSec": [
+            1.3264,
+            1.3874,
+            1.2391
+          ],
+          "kenBurnsTotalSec": 3.9529,
+          "ttsModelLoadSec": 0.4247,
+          "ttsSec": 2.3695,
+          "overlaysSec": 1.3053,
+          "composeSec": 4.4081,
+          "totalWallSec": 335.1311
+        },
+        {
+          "vocabId": "v-business-resul-4-increase",
+          "word": "increase",
+          "provider": "local-image",
+          "encoder": "videotoolbox",
+          "composeMode": "standard",
+          "parallelStages": true,
+          "planSec": 0.0013,
+          "mfluxModelLoadSec": 0.0,
+          "imageGenSec": [
+            97.1187,
+            95.8991,
+            95.8905
+          ],
+          "imageGenTotalSec": 288.9083,
+          "kenBurnsSec": [
+            1.2644,
+            1.3786,
+            1.2441
+          ],
+          "kenBurnsTotalSec": 3.887,
+          "ttsModelLoadSec": 0.0,
+          "ttsSec": 2.0396,
+          "overlaysSec": 0.6383,
+          "composeSec": 4.1387,
+          "totalWallSec": 295.3907
+        }
+      ],
+      "videosPerHour": 11.39,
+      "secPerVideo": 316.01,
+      "probes": {
+        "v-business-resul-3-reputation": {
+          "width": 1080,
+          "height": 1920,
+          "durationSec": 20.0,
+          "videoCodec": "h264",
+          "audioCodec": "aac",
+          "fileSizeMb": 5.92,
+          "bitrateKbps": 2484.0
+        },
+        "v-business-resul-4-increase": {
+          "width": 1080,
+          "height": 1920,
+          "durationSec": 20.0,
+          "videoCodec": "h264",
+          "audioCodec": "aac",
+          "fileSizeMb": 6.02,
+          "bitrateKbps": 2523.7
+        }
+      }
+    }
+  }
+}

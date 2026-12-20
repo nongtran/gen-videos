@@ -1,8 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { JobState } from '../types/pipeline.js';
+import type { JobState, PlatformPublishState, PublishPlatform } from '../types/pipeline.js';
 
 export const PUBLISHED_SUBDIR = 'published';
+
+export function getPlatformPublishState(
+  state: JobState,
+  platform: PublishPlatform,
+): PlatformPublishState {
+  if (platform === 'youtube') {
+    return state.youtube ?? { status: 'not_published' };
+  }
+  return state[platform] ?? { status: 'not_published' };
+}
 
 export function createInitialJobState(vocabId: string, word: string): JobState {
   return {
@@ -151,29 +161,49 @@ export async function archivePublishedJobDir(
   return { archivedDir: toDir, updatedState };
 }
 
-export async function listReadyToPublishJobIds(outputDir: string): Promise<string[]> {
-  try {
-    const entries = await fs.readdir(outputDir, { withFileTypes: true });
-    const ready: string[] = [];
+export async function listReadyToPublishJobIds(
+  outputDir: string,
+  platforms: PublishPlatform[] = ['youtube'],
+): Promise<string[]> {
+  const readySet = new Set<string>();
+  const includeArchived = platforms.some((p) => p !== 'youtube');
 
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('_') || entry.name === PUBLISHED_SUBDIR) {
-        continue;
-      }
-      const jobDir = path.join(outputDir, entry.name);
-      const state = await loadJobState(jobDir);
-      if (state && state.finalVideoPath && state.youtube.status !== 'published') {
+  const scanDir = async (dirPath: string, skipPublishedSubdir: boolean): Promise<void> => {
+    try {
+      const entries = await fs.readdir(dirPath, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('_')) {
+          continue;
+        }
+        if (skipPublishedSubdir && entry.name === PUBLISHED_SUBDIR) {
+          continue;
+        }
+        const jobDir = path.join(dirPath, entry.name);
+        const state = await loadJobState(jobDir);
+        if (!state) continue;
+
+        const needsPublish = platforms.some(
+          (platform) => getPlatformPublishState(state, platform).status !== 'published',
+        );
+        if (!needsPublish) continue;
+
+        const candidateVideo = state.finalVideoPath ?? path.join(jobDir, 'final.mp4');
         try {
-          await fs.access(state.finalVideoPath);
-          ready.push(state.vocabId);
+          await fs.access(candidateVideo);
+          readySet.add(state.vocabId);
         } catch {
           // Final file missing
         }
       }
+    } catch {
+      // Directory missing
     }
+  };
 
-    return ready.sort();
-  } catch {
-    return [];
+  await scanDir(outputDir, true);
+  if (includeArchived) {
+    await scanDir(path.join(outputDir, PUBLISHED_SUBDIR), false);
   }
+
+  return Array.from(readySet).sort();
 }

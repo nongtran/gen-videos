@@ -1,0 +1,125 @@
+{
+  "studioUrl": "https://www.tiktok.com/tiktokstudio/upload?from=webapp",
+  "authRedirectPatterns": [
+    "tiktok.com/login",
+    "login/phone-or-email",
+    "login/qrcode"
+  ],
+  "fileInputs": [
+    "input[type='file'][accept*='video']",
+    "input[type='file']"
+  ],
+  "uploadCompleteIndicators": [
+    "text=/Uploaded/i",
+    "text=/Đã tải lên/i",
+    "button:has-text('Replace')",
+    "button:has-text('Thay thế')",
+    "div[role='button']:has-text('Replace')",
+    "div[role='button']:has-text('Thay thế')"
+  ],
+  "captionEditors": [
+    ".public-DraftEditor-content[contenteditable='true']",
+    "div[contenteditable='true'][role='combobox']",
+    "div[contenteditable='true'][aria-label*='Caption' i]",
+    "div[contenteditable='true'][aria-label*='Mô tả' i]",
+    "div[contenteditable='true']"
+  ],
+  "showMoreButtons": [
+    "button:has-text('Show more')",
+    "button:has-text('Hiển thị thêm')",
+    "div[role='button']:has-text('Show more')",
+    "div[role='button']:has-text('Hiển thị thêm')"
+  ],
+  "aiContentToggles": [
+    "div:has-text('AI-generated content') input[type='checkbox']",
+    "div:has-text('Nội dung do AI tạo') input[type='checkbox']",
+    "div:has-text('AI-generated content') [role='switch']",
+    "div:has-text('Nội dung do AI tạo') [role='switch']"
+  ],
+  "visibilityDropdownTriggers": [
+    "div[data-e2e='video_visibility'] button",
+    "div:has-text('Who can watch this video') button",
+    "div:has-text('Ai có thể xem video này') button",
+    "button:has-text('Everyone')",
+    "button:has-text('Mọi người')"
+  ],
+  "visibilityMenuOptions": {
+    "public": [
+      "[role='option']:has-text('Everyone')",
+      "[role='option']:has-text('Mọi người')",
+      "div:has-text('Everyone')",
+      "div:has-text('Mọi người')"
+    ],
+    "private": [
+      "[role='option']:has-text('Only you')",
+      "[role='option']:has-text('Chỉ mình tôi')",
+      "[role='option']:has-text('Private')",
+      "[role='option']:has-text('Riêng tư')"
+    ],
+    "unlisted": [
+      "[role='option']:has-text('Only you')",
+      "[role='option']:has-text('Chỉ mình tôi')"
+    ],
+    "schedule": [
+      "[role='option']:has-text('Everyone')",
+      "[role='option']:has-text('Mọi người')"
+    ]
+  },
+  "scheduleRadios": [
+    "label:has-text('Schedule')",
+    "label:has-text('Lên lịch')",
+    "input[type='radio'][value='schedule']",
+    "div[role='radio']:has-text('Schedule')",
+    "div[role='radio']:has-text('Lên lịch')"
+  ],
+  "scheduleDateTriggers": [
+    "input[placeholder*='YYYY-MM-DD' i]",
+    "input[aria-label*='Date' i]",
+    "input[aria-label*='Ngày' i]",
+    "div.scheduled-picker input",
+    "div:has-text('When to post') input[readonly]"
+  ],
+  "scheduleTimeTriggers": [
+    "input[aria-label*='Time' i]",
+    "input[aria-label*='Giờ' i]",
+    "div.scheduled-picker input:nth-of-type(2)",
+    "input[placeholder*='HH:MM' i]"
+  ],
+  "submitButtons": {
+    "schedule": [
+      "button[data-e2e='post_video_button']",
+      "button:has-text('Schedule')",
+      "button:has-text('Lên lịch')"
+    ],
+    "public": [
+      "button[data-e2e='post_video_button']",
+      "button:has-text('Post')",
+      "button:has-text('Đăng')"
+    ],
+    "private": [
+      "button[data-e2e='post_video_button']",
+      "button:has-text('Post')",
+      "button:has-text('Đăng')"
+    ],
+    "unlisted": [
+      "button[data-e2e='post_video_button']",
+      "button:has-text('Post')",
+      "button:has-text('Đăng')"
+    ]
+  },
+  "confirmModalButtons": [
+    "button:has-text('Post now')",
+    "button:has-text('Đăng ngay')",
+    "button:has-text('Confirm')",
+    "button:has-text('Xác nhận')"
+  ],
+  "successIndicators": [
+    "text=/Your video has been scheduled/i",
+    "text=/Your video is being uploaded/i",
+    "text=/Your video has been uploaded/i",
+    "text=/Video của bạn đã được lên lịch/i",
+    "text=/Video của bạn đã được đăng/i",
+    "text=/Manage your posts/i",
+    "text=/Quản lý bài đăng/i"
+  ]
+}

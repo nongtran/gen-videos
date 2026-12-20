@@ -1,6 +1,39 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { PublishScheduleLedger, ScheduledSlotEntry } from '../types/pipeline.js';
+import type { AppConfig } from '../config.js';
+import type {
+  PublishPlatform,
+  PublishScheduleLedger,
+  ScheduledSlotEntry,
+} from '../types/pipeline.js';
+
+export interface PlatformScheduleRule {
+  filename: string;
+  minLeadMinutes: number;
+  maxAdvanceDays: number;
+  label: string;
+}
+
+export const PLATFORM_SCHEDULE_RULES: Record<PublishPlatform, PlatformScheduleRule> = {
+  youtube: {
+    filename: 'publish-schedule.json',
+    minLeadMinutes: 30,
+    maxAdvanceDays: 365,
+    label: 'YouTube Studio',
+  },
+  facebook: {
+    filename: 'publish-schedule-facebook.json',
+    minLeadMinutes: 25,
+    maxAdvanceDays: 29,
+    label: 'Meta Business Suite (Facebook Reels)',
+  },
+  tiktok: {
+    filename: 'publish-schedule-tiktok.json',
+    minLeadMinutes: 20,
+    maxAdvanceDays: 10,
+    label: 'TikTok Studio',
+  },
+};
 
 export interface ComputedSlot {
   scheduledAtIso: string;
@@ -80,6 +113,9 @@ export function formatDateForStudioLocale(localDate: string, existingInputValue:
   const day = Number(match[3]);
   const sample = existingInputValue.trim();
 
+  if (/tháng/i.test(sample)) {
+    return `${day} Tháng ${month}, ${year}`;
+  }
   if (/thg/i.test(sample)) {
     return `${day} thg ${month}, ${year}`;
   }
@@ -112,16 +148,18 @@ export function computeNextAvailableSlot(
   ledger: PublishScheduleLedger,
   now: Date = new Date(),
   minLeadMinutes = 30,
+  maxAdvanceDays = 365,
 ): ComputedSlot {
   const tz = ledger.timezone || 'Asia/Ho_Chi_Minh';
   const slotsPerDay = parseDailyTimes(ledger.dailyTimes);
   const bookedKeys = new Set(ledger.entries.map((e) => `${e.localDate} ${e.localTime}`));
   const earliestMs = now.getTime() + minLeadMinutes * 60_000;
+  const latestMs = now.getTime() + maxAdvanceDays * 86_400_000;
 
   const startLocal = getTimezoneParts(now, tz);
   const baseUtcDay = Date.UTC(startLocal.year, startLocal.month - 1, startLocal.day);
 
-  for (let dayOffset = 0; dayOffset < 365; dayOffset++) {
+  for (let dayOffset = 0; dayOffset <= maxAdvanceDays; dayOffset++) {
     const candidateDay = new Date(baseUtcDay + dayOffset * 86_400_000);
     const year = candidateDay.getUTCFullYear();
     const month = candidateDay.getUTCMonth() + 1;
@@ -134,6 +172,7 @@ export function computeNextAvailableSlot(
 
       const utcDate = zonedWallTimeToUtc(year, month, day, slot.hour, slot.minute, tz);
       if (utcDate.getTime() < earliestMs) continue;
+      if (utcDate.getTime() > latestMs) continue;
 
       return {
         scheduledAtIso: utcDate.toISOString(),
@@ -145,7 +184,31 @@ export function computeNextAvailableSlot(
     }
   }
 
-  throw new Error('Could not find an available publication slot within the next 365 days.');
+  throw new Error(
+    `Could not find an available publication slot within the next ${maxAdvanceDays} days.`,
+  );
+}
+
+export function validateScheduleHorizon(
+  slot: ComputedSlot,
+  platform: PublishPlatform,
+  now: Date = new Date(),
+): void {
+  const rule = PLATFORM_SCHEDULE_RULES[platform];
+  const slotMs = new Date(slot.scheduledAtIso).getTime();
+  const minMs = now.getTime() + rule.minLeadMinutes * 60_000;
+  const maxMs = now.getTime() + rule.maxAdvanceDays * 86_400_000;
+
+  if (slotMs < minMs) {
+    throw new Error(
+      `${rule.label} requires scheduling at least ${rule.minLeadMinutes} minutes in the future (got ${slot.localDate} ${slot.localTime} ${slot.timezone}).`,
+    );
+  }
+  if (slotMs > maxMs) {
+    throw new Error(
+      `${rule.label} only allows scheduling up to ${rule.maxAdvanceDays} days ahead (got ${slot.localDate} ${slot.localTime} ${slot.timezone}). Try fewer videos with --limit or add more daily slots in .env.`,
+    );
+  }
 }
 
 export function parseManualScheduleSlot(raw: string, timeZone: string): ComputedSlot {
@@ -170,15 +233,38 @@ export function parseManualScheduleSlot(raw: string, timeZone: string): Computed
   };
 }
 
+export interface ScheduleLedgerOptions {
+  platform?: PublishPlatform;
+  filename?: string;
+  minLeadMinutes?: number;
+  maxAdvanceDays?: number;
+}
+
 export class ScheduleLedgerStore {
   private readonly ledgerPath: string;
   private readonly timezone: string;
   private readonly dailyTimes: string[];
+  private readonly platform: PublishPlatform;
+  private readonly minLeadMinutes: number;
+  private readonly maxAdvanceDays: number;
 
-  constructor(outputDir: string, timezone: string, dailyTimes: string[]) {
-    this.ledgerPath = path.join(outputDir, 'publish-schedule.json');
+  constructor(
+    outputDir: string,
+    timezone: string,
+    dailyTimes: string[],
+    options: ScheduleLedgerOptions = {},
+  ) {
+    this.platform = options.platform ?? 'youtube';
+    const rule = PLATFORM_SCHEDULE_RULES[this.platform];
+    this.ledgerPath = path.join(outputDir, options.filename ?? rule.filename);
     this.timezone = timezone;
     this.dailyTimes = dailyTimes;
+    this.minLeadMinutes = options.minLeadMinutes ?? rule.minLeadMinutes;
+    this.maxAdvanceDays = options.maxAdvanceDays ?? rule.maxAdvanceDays;
+  }
+
+  getLedgerPath(): string {
+    return this.ledgerPath;
   }
 
   async load(): Promise<PublishScheduleLedger> {
@@ -204,12 +290,21 @@ export class ScheduleLedgerStore {
     await fs.writeFile(this.ledgerPath, JSON.stringify(ledger, null, 2), 'utf-8');
   }
 
-  async previewNextSlot(manualScheduleAt?: string): Promise<ComputedSlot> {
+  async previewNextSlot(manualScheduleAt?: string, now: Date = new Date()): Promise<ComputedSlot> {
     if (manualScheduleAt) {
-      return parseManualScheduleSlot(manualScheduleAt, this.timezone);
+      const slot = parseManualScheduleSlot(manualScheduleAt, this.timezone);
+      validateScheduleHorizon(slot, this.platform, now);
+      return slot;
     }
     const ledger = await this.load();
-    return computeNextAvailableSlot(ledger);
+    try {
+      return computeNextAvailableSlot(ledger, now, this.minLeadMinutes, this.maxAdvanceDays);
+    } catch {
+      const rule = PLATFORM_SCHEDULE_RULES[this.platform];
+      throw new Error(
+        `No available schedule slot on ${rule.label} within its ${this.maxAdvanceDays}-day window. Use --limit to batch fewer videos, add more daily times in .env, or use --visibility public.`,
+      );
+    }
   }
 
   async recordPublishedSlot(
@@ -233,5 +328,34 @@ export class ScheduleLedgerStore {
     filtered.push(entry);
     ledger.entries = filtered;
     await this.save(ledger);
+  }
+}
+
+export function createPlatformLedgerStore(
+  platform: PublishPlatform,
+  config: AppConfig,
+): ScheduleLedgerStore {
+  switch (platform) {
+    case 'youtube':
+      return new ScheduleLedgerStore(
+        config.outputDir,
+        config.youtubeScheduleTimezone,
+        config.youtubeScheduleTimes,
+        { platform: 'youtube' },
+      );
+    case 'facebook':
+      return new ScheduleLedgerStore(
+        config.outputDir,
+        config.facebookScheduleTimezone,
+        config.facebookScheduleTimes,
+        { platform: 'facebook' },
+      );
+    case 'tiktok':
+      return new ScheduleLedgerStore(
+        config.outputDir,
+        config.tiktokScheduleTimezone,
+        config.tiktokScheduleTimes,
+        { platform: 'tiktok' },
+      );
   }
 }

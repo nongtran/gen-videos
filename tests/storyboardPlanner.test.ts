@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildTemplateStoryboard } from '../src/planner/templatePlanner.js';
-import { highlightWordInSentence } from '../src/renderer/overlayTemplates.js';
+import {
+  extractScene3SpokenDefinition,
+  highlightWordInSentence,
+  renderScene3TipHtml,
+} from '../src/renderer/overlayTemplates.js';
 import type { EnrichedVocabItem } from '../src/types/vocab.js';
 
 const SAMPLE_VOCAB: EnrichedVocabItem = {
@@ -60,5 +64,20 @@ describe('storyboardPlanner & overlayTemplates', () => {
       'boundary',
     );
     expect(html).toContain('<span class="hl">boundaries</span>');
+  });
+
+  it('renders Scene 3 with bilingual English definition matching audio, Vietnamese meaning, and usage tip', () => {
+    const sb = buildTemplateStoryboard(SAMPLE_VOCAB, 'English Shorts');
+    const spokenDef = extractScene3SpokenDefinition(sb);
+    const html = renderScene3TipHtml(sb);
+
+    expect(spokenDef).toBe(
+      'A clear limit that indicates where professional work ends and personal life begins.',
+    );
+    expect(html).toContain(spokenDef);
+    expect(html).toContain(SAMPLE_VOCAB.meaningVi);
+    expect(html).toContain(SAMPLE_VOCAB.word);
+    expect(html).toContain(SAMPLE_VOCAB.ipa);
+    expect(html).toContain('set boundaries');
   });
 });

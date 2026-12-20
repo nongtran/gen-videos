@@ -4,6 +4,8 @@ import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { chromium, type BrowserContext, type Locator, type Page } from 'playwright';
 import type { AppConfig } from '../config.js';
+import type { PublishPlatform } from '../types/pipeline.js';
+import { ALL_PUBLISH_PLATFORMS } from '../types/pipeline.js';
 
 export async function openPersistentChrome(profileDir: string): Promise<BrowserContext> {
   await fs.mkdir(profileDir, { recursive: true });
@@ -60,24 +62,53 @@ export async function waitForManualAuthIfNeeded(
     }
   }
 
-  throw new Error(`Timed out waiting for manual Google sign-in for ${serviceName}.`);
+  throw new Error(`Timed out waiting for manual sign-in for ${serviceName}.`);
 }
 
-export async function runAuthSession(config: AppConfig): Promise<void> {
+export async function runAuthSession(
+  config: AppConfig,
+  platforms: PublishPlatform[] = [...ALL_PUBLISH_PLATFORMS],
+): Promise<void> {
   console.log(`[auth] Opening Chrome with persistent profile: ${config.chromeProfileDir}`);
   const context = await openPersistentChrome(config.chromeProfileDir);
 
   try {
-    const flowPage = context.pages()[0] ?? (await context.newPage());
-    await flowPage.goto(config.flowUrl, { waitUntil: 'domcontentloaded' });
+    const tabNotes: string[] = [];
+    let tabIdx = 0;
 
-    const ytPage = await context.newPage();
-    await ytPage.goto(config.youtubeStudioUrl, { waitUntil: 'domcontentloaded' });
+    const openTab = async (url: string, note: string): Promise<void> => {
+      const page = tabIdx === 0 ? (context.pages()[0] ?? (await context.newPage())) : await context.newPage();
+      tabIdx++;
+      await page.goto(url, { waitUntil: 'domcontentloaded' }).catch(() => {});
+      tabNotes.push(`${tabIdx}. Tab ${tabIdx} (${url}): ${note}`);
+    };
+
+    if (platforms.includes('youtube')) {
+      await openTab(
+        config.youtubeStudioUrl,
+        'Kiểm tra đã đăng nhập đúng kênh YouTube Studio muốn đăng Shorts.',
+      );
+    }
+    if (platforms.includes('facebook')) {
+      await openTab(
+        config.facebookPageUrl,
+        `Đăng nhập Facebook & chuyển sang Page (${config.facebookPageUrl}), sau đó kiểm tra mở được ${config.facebookReelsComposerUrl}.`,
+      );
+    }
+    if (platforms.includes('tiktok')) {
+      await openTab(
+        config.tiktokStudioUrl,
+        `Đăng nhập TikTok & xác nhận đúng kênh (${config.tiktokChannelUrl}) trên TikTok Studio.`,
+      );
+    }
 
     console.log('\n=== HƯỚNG DẪN ĐĂNG NHẬP 1 LẦN ===');
-    console.log(`1. Tab 1 (${config.flowUrl}): Đăng nhập tài khoản Google AI Pro/Ultra dùng Google Flow.`);
-    console.log(`2. Tab 2 (${config.youtubeStudioUrl}): Kiểm tra đã vào đúng kênh YouTube Studio muốn đăng Shorts.`);
-    console.log('3. Sau khi cả 2 tab đều đã đăng nhập xong, quay lại terminal này và nhấn ENTER để lưu phiên.\n');
+    for (const line of tabNotes) {
+      console.log(line);
+    }
+    console.log(
+      `${tabIdx + 1}. Sau khi tất cả các tab đã đăng nhập xong, quay lại terminal này và nhấn ENTER để lưu phiên.\n`,
+    );
 
     const rl = readline.createInterface({ input, output });
     await rl.question('Nhấn ENTER khi bạn đã đăng nhập xong... ');
@@ -105,11 +136,20 @@ export interface DomInspectSummary {
   }>;
 }
 
+export type InspectPageTag = 'flow' | 'youtube' | 'facebook' | 'tiktok';
+
+const INSPECT_SERVICE_LABELS: Record<InspectPageTag, string> = {
+  flow: 'Google Flow',
+  youtube: 'YouTube Studio',
+  facebook: 'Meta Business Suite (Facebook)',
+  tiktok: 'TikTok Studio',
+};
+
 export async function runInspectPage(
   config: AppConfig,
   targetUrl: string,
   authPatterns: string[],
-  tag: 'flow' | 'youtube',
+  tag: InspectPageTag,
 ): Promise<{ screenshotPath: string; domJsonPath: string; elementCount: number }> {
   const debugDir = path.join(config.outputDir, '_debug');
   await fs.mkdir(debugDir, { recursive: true });
@@ -118,7 +158,7 @@ export async function runInspectPage(
   try {
     const page = context.pages()[0] ?? (await context.newPage());
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
-    await waitForManualAuthIfNeeded(page, authPatterns, tag === 'flow' ? 'Google Flow' : 'YouTube Studio');
+    await waitForManualAuthIfNeeded(page, authPatterns, INSPECT_SERVICE_LABELS[tag]);
     await page.waitForTimeout(4000);
 
     const screenshotPath = path.join(debugDir, `${tag}-inspect.png`);

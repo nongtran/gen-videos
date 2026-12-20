@@ -54,5 +54,15 @@ describe('stateStore published archive', () => {
 
     const ready = await listReadyToPublishJobIds(tmpOut);
     expect(ready).toEqual([]);
+
+    // Archived YouTube-only video must still appear as ready for Facebook / TikTok backfill
+    const readyForSocial = await listReadyToPublishJobIds(tmpOut, ['facebook', 'tiktok']);
+    expect(readyForSocial).toEqual([vocabId]);
+
+    // Once published on Facebook and TikTok, it should no longer appear in ready list
+    updatedState.facebook = { status: 'published', videoUrl: 'https://www.facebook.com/profile.php?id=61593581220023' };
+    updatedState.tiktok = { status: 'published', videoUrl: 'https://www.tiktok.com/@learn.with.bi' };
+    await saveJobState(archivedDir, updatedState);
+    expect(await listReadyToPublishJobIds(tmpOut, ['facebook', 'tiktok'])).toEqual([]);
   });
 });
