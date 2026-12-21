@@ -3,11 +3,14 @@ import path from 'node:path';
 import type { AppConfig } from '../config.js';
 import type { EnrichedVocabItem } from '../types/vocab.js';
 import type {
+  ClipArtifact,
   ClipProviderType,
+  ContentFormat,
   JobState,
   PublishPlatform,
   PublishVisibility,
   Storyboard,
+  TtsArtifact,
   YouTubeMetadata,
 } from '../types/pipeline.js';
 import { ALL_PUBLISH_PLATFORMS } from '../types/pipeline.js';
@@ -29,6 +32,7 @@ import { TikTokStudioPublisher } from '../publisher/tiktokStudioPublisher.js';
 import {
   archivePublishedJobDir,
   createInitialJobState,
+  getConversationsRootDir,
   getJobDir,
   getPlatformPublishState,
   loadJobState,
@@ -102,6 +106,7 @@ export interface PublishJobOptions {
   scheduleAt?: string;
   dryRun?: boolean;
   force?: boolean;
+  contentFormat?: ContentFormat;
 }
 
 export async function planSingleVocab(
@@ -211,7 +216,7 @@ export async function runGenerateJob(
     const clips = await provider.generateClips(
       storyboard,
       jobDir,
-      options.force ? undefined : state.clips,
+      options.force ? undefined : (state.clips as [ClipArtifact, ClipArtifact, ClipArtifact]),
       {
         onSceneCompleted: async (clipArtifact) => {
           state.clips[clipArtifact.sceneIndex - 1] = clipArtifact;
@@ -244,7 +249,7 @@ export async function runGenerateJob(
         geminiApiKey: config.geminiApiKey,
         useMock: options.mockTts,
       },
-      options.force ? undefined : state.tts,
+      options.force ? undefined : (state.tts as [TtsArtifact, TtsArtifact, TtsArtifact]),
     );
     state.tts = tts;
     await saveJobState(jobDir, state);
@@ -330,7 +335,7 @@ export async function runComposeOnlyJob(
       geminiApiKey: config.geminiApiKey,
       useMock: options.mockTts,
     },
-    options.forceTts ? undefined : state.tts,
+    options.forceTts ? undefined : (state.tts as [TtsArtifact, TtsArtifact, TtsArtifact]),
   );
   state.tts = tts;
   for (const t of tts) {
@@ -345,7 +350,7 @@ export async function runComposeOnlyJob(
   const finalVideoPath = path.join(jobDir, 'final.mp4');
   const composed = await composeShortVideo({
     storyboard,
-    clips: state.clips,
+    clips: state.clips as [ClipArtifact, ClipArtifact, ClipArtifact],
     tts,
     overlays,
     outputPath: finalVideoPath,
@@ -368,9 +373,18 @@ export async function runPublishJob(
   config: AppConfig,
   options: PublishJobOptions = {},
 ): Promise<JobState> {
-  const resolved = await resolveExistingJob(config.outputDir, vocabId);
+  const isConversation =
+    options.contentFormat === 'daily-conversation' || vocabId.startsWith('conv-');
+  const jobsRootDir = isConversation
+    ? getConversationsRootDir(config.outputDir)
+    : config.outputDir;
+  const contentFormat: ContentFormat = isConversation ? 'daily-conversation' : 'vocab';
+
+  const resolved = await resolveExistingJob(jobsRootDir, vocabId);
   if (!resolved || !resolved.state.finalVideoPath) {
-    throw new Error(`No composed final.mp4 found for "${vocabId}". Run \`generate\` first.`);
+    throw new Error(
+      `No composed final.mp4 found for "${vocabId}". Run \`${isConversation ? 'conversation generate' : 'generate'}\` first.`,
+    );
   }
   let currentJobDir = resolved.jobDir;
   let currentState = resolved.state;
@@ -409,8 +423,17 @@ export async function runPublishJob(
   const platformErrors: Array<{ platform: PublishPlatform; error: string }> = [];
   const runnablePlatforms: PublishPlatform[] = [];
 
+  const getDailyTimesOverride = (platform: PublishPlatform): string[] | undefined => {
+    if (!isConversation) return undefined;
+    if (platform === 'youtube') return config.convYoutubeScheduleTimes;
+    if (platform === 'facebook') return config.convFacebookScheduleTimes;
+    return config.convTiktokScheduleTimes;
+  };
+
   for (const platform of pendingPlatforms) {
-    const ledgerStore = createPlatformLedgerStore(platform, config);
+    const ledgerStore = createPlatformLedgerStore(platform, config, {
+      dailyTimesOverride: getDailyTimesOverride(platform),
+    });
     ledgerByPlatform.set(platform, ledgerStore);
     if (visibility === 'schedule') {
       try {
@@ -470,11 +493,12 @@ export async function runPublishJob(
                   currentState.word,
                   scheduleSlot,
                   result.videoUrl,
+                  contentFormat,
                 );
               }
               if (!isArchived) {
                 const archived = await archivePublishedJobDir(
-                  config.outputDir,
+                  jobsRootDir,
                   vocabId,
                   currentState,
                 );
@@ -517,6 +541,7 @@ export async function runPublishJob(
                   currentState.word,
                   scheduleSlot,
                   result.videoUrl,
+                  contentFormat,
                 );
               }
             }
@@ -549,6 +574,7 @@ export async function runPublishJob(
                   currentState.word,
                   scheduleSlot,
                   result.videoUrl,
+                  contentFormat,
                 );
               }
             }

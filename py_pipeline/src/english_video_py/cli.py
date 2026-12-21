@@ -7,11 +7,24 @@ from pathlib import Path
 from english_video_py.config import (
     load_config,
     parse_compose_mode,
+    parse_conv_group_size,
     parse_video_encoder,
     parse_video_provider,
 )
+from english_video_py.conversation_grouper import (
+    VocabGroupPack,
+    build_conversation_groups,
+    build_manual_group,
+)
 from english_video_py.media.image_generator import check_local_environment
 from english_video_py.models import CEFRLevel, StageTelemetry
+from english_video_py.pipeline.conversation_runner import (
+    GenerateConversationOptions,
+    plan_conversation_pack,
+    run_conversation_compose_only_job,
+    run_conversation_generate_job,
+)
+from english_video_py.pipeline.conversation_state_store import resolve_existing_conversation_job
 from english_video_py.pipeline.runner import (
     GenerateJobOptions,
     PipelineSession,
@@ -95,7 +108,98 @@ def build_parser() -> argparse.ArgumentParser:
     p_comp.add_argument("--output-dir")
     p_comp.add_argument("--telemetry-out")
 
+    # conversation
+    p_conv = sub.add_parser(
+        "conversation",
+        help="Real Daily Conversation 9:16 short video pipeline (3-5 vocab words per episode)",
+    )
+    conv_sub = p_conv.add_subparsers(dest="conv_command", required=True)
+
+    pc_list = conv_sub.add_parser("list", help="List auto-grouped 3-5 word conversation packs")
+    pc_list.add_argument("--level")
+    pc_list.add_argument("--topic")
+    pc_list.add_argument("--file")
+    pc_list.add_argument("--journey")
+    pc_list.add_argument("--group-size", type=int)
+    pc_list.add_argument("--limit", type=int, default=20)
+    pc_list.add_argument("--offset", type=int, default=0)
+    pc_list.add_argument("--output-dir")
+
+    pc_plan = conv_sub.add_parser("plan", help="Plan conversation storyboard.json, script.txt, metadata.json")
+    pc_plan.add_argument("--id", dest="conv_id")
+    pc_plan.add_argument("--words", help="Comma-separated words for a custom conversation pack")
+    pc_plan.add_argument("--ids", dest="vocab_ids", help="Comma-separated vocab IDs for a custom pack")
+    pc_plan.add_argument("--level")
+    pc_plan.add_argument("--topic")
+    pc_plan.add_argument("--file")
+    pc_plan.add_argument("--journey")
+    pc_plan.add_argument("--group-size", type=int)
+    pc_plan.add_argument("--limit", type=int, default=1)
+    pc_plan.add_argument("--offset", type=int, default=0)
+    pc_plan.add_argument("--no-ai-prompts", action="store_true")
+    pc_plan.add_argument("--voice-a")
+    pc_plan.add_argument("--voice-b")
+    pc_plan.add_argument("--output-dir")
+
+    pc_gen = conv_sub.add_parser("generate", help="Generate end-to-end 30-45s Daily Conversation video(s)")
+    pc_gen.add_argument("--id", dest="conv_id")
+    pc_gen.add_argument("--words", help="Comma-separated words for a custom conversation pack")
+    pc_gen.add_argument("--ids", dest="vocab_ids", help="Comma-separated vocab IDs for a custom pack")
+    pc_gen.add_argument("--level")
+    pc_gen.add_argument("--topic")
+    pc_gen.add_argument("--file")
+    pc_gen.add_argument("--journey")
+    pc_gen.add_argument("--group-size", type=int)
+    pc_gen.add_argument("--limit", type=int, default=1)
+    pc_gen.add_argument("--offset", type=int, default=0)
+    pc_gen.add_argument("--provider", help="local-image | gemini-image | mock")
+    pc_gen.add_argument("--mock-flow", action="store_true")
+    pc_gen.add_argument("--mock-tts", action="store_true")
+    pc_gen.add_argument("--no-ai-prompts", action="store_true")
+    pc_gen.add_argument("--voice-a")
+    pc_gen.add_argument("--voice-b")
+    pc_gen.add_argument("--force", action="store_true")
+    pc_gen.add_argument("--encoder", choices=["libx264", "videotoolbox"])
+    pc_gen.add_argument("--no-parallel", action="store_true")
+    pc_gen.add_argument("--output-dir")
+    pc_gen.add_argument("--telemetry-out")
+    pc_gen.add_argument("--max-consecutive-failures", type=int, default=3)
+
+    pc_comp = conv_sub.add_parser("compose", help="Re-render overlays/TTS and re-compose final.mp4")
+    pc_comp.add_argument("--id", dest="conv_id", required=True)
+    pc_comp.add_argument("--mock-tts", action="store_true")
+    pc_comp.add_argument("--force-tts", action="store_true")
+    pc_comp.add_argument("--encoder", choices=["libx264", "videotoolbox"])
+    pc_comp.add_argument("--output-dir")
+    pc_comp.add_argument("--telemetry-out")
+
     return parser
+
+
+def _select_conversation_packs(all_items, args, default_group_size: int) -> list[VocabGroupPack]:
+    words_raw = getattr(args, "words", None)
+    vocab_ids_raw = getattr(args, "vocab_ids", None)
+    if words_raw or vocab_ids_raw:
+        words = [x.strip() for x in (words_raw or "").split(",") if x.strip()]
+        vids = [x.strip() for x in (vocab_ids_raw or "").split(",") if x.strip()]
+        return [build_manual_group(all_items, words=words, vocab_ids=vids)]
+
+    group_size = (
+        parse_conv_group_size(str(args.group_size), default_group_size)
+        if getattr(args, "group_size", None)
+        else default_group_size
+    )
+    return build_conversation_groups(
+        all_items,
+        group_size=group_size,
+        level=_parse_level(getattr(args, "level", None)),
+        topic=getattr(args, "topic", None),
+        file=getattr(args, "file", None),
+        journey_id=getattr(args, "journey", None),
+        conversation_id=getattr(args, "conv_id", None),
+        offset=getattr(args, "offset", 0),
+        limit=getattr(args, "limit", None),
+    )
 
 
 def _select_vocab_items(all_items, args):
@@ -239,6 +343,103 @@ def main(argv: list[str] | None = None) -> int:
         if args.telemetry_out:
             write_telemetry_json(Path(args.telemetry_out), [tel])
         return 0
+
+    if args.command == "conversation":
+        if args.conv_command == "list":
+            loaded = load_all_vocab(config.resources_dir)
+            packs = _select_conversation_packs(loaded.items, args, config.conv_group_size)
+            print(
+                f"Grouped {len(loaded.items)} vocab items -> showing {len(packs)} Daily Conversation pack(s):\n"
+            )
+            for pack in packs:
+                resolved = resolve_existing_conversation_job(config.output_dir, pack.conversation_id)
+                status = resolved[1].status if resolved else "pending"
+                print(
+                    f"[{pack.level}] {pack.conversation_id:<36} ({status:<9}) | "
+                    f"{pack.topic} -> {', '.join(pack.words)}"
+                )
+            return 0
+
+        if args.conv_command == "plan":
+            loaded = load_all_vocab(config.resources_dir)
+            packs = _select_conversation_packs(loaded.items, args, config.conv_group_size)
+            if not packs:
+                print("No matching conversation packs found.", file=sys.stderr)
+                return 1
+            with PipelineSession(config) as session:
+                for pack in packs:
+                    sb, job_dir, _ = plan_conversation_pack(
+                        session,
+                        pack,
+                        use_gemini_prompts=not args.no_ai_prompts,
+                        voice_a_override=args.voice_a,
+                        voice_b_override=args.voice_b,
+                    )
+                    print(
+                        f"✓ Planned [{sb.prompt_source}]: {sb.conversation_id} "
+                        f"({len(sb.turns)} turns, ~{sb.total_duration_sec:.1f}s) -> {job_dir}"
+                    )
+            return 0
+
+        if args.conv_command == "generate":
+            loaded = load_all_vocab(config.resources_dir)
+            packs = _select_conversation_packs(loaded.items, args, config.conv_group_size)
+            if not packs:
+                print("No matching conversation packs found.", file=sys.stderr)
+                return 1
+            provider = parse_video_provider(args.provider) if args.provider else None
+            encoder = parse_video_encoder(args.encoder) if args.encoder else None
+            max_consecutive = max(1, int(args.max_consecutive_failures))
+            telemetry_records: list[StageTelemetry] = []
+            failures = 0
+            consecutive_failures = 0
+            with PipelineSession(config) as session:
+                for pack in packs:
+                    try:
+                        _, tel = run_conversation_generate_job(
+                            session,
+                            pack,
+                            GenerateConversationOptions(
+                                video_provider=provider,
+                                mock_flow=bool(args.mock_flow),
+                                mock_tts=bool(args.mock_tts),
+                                use_gemini_prompts=not args.no_ai_prompts,
+                                force=bool(args.force),
+                                encoder=encoder,
+                                parallel_stages=False if args.no_parallel else None,
+                                voice_a_override=args.voice_a,
+                                voice_b_override=args.voice_b,
+                            ),
+                        )
+                        telemetry_records.append(tel)
+                        consecutive_failures = 0
+                    except Exception as err:
+                        failures += 1
+                        consecutive_failures += 1
+                        print(f"[error] Failed on {pack.conversation_id}: {err}", file=sys.stderr)
+                        if consecutive_failures >= max_consecutive:
+                            print(
+                                f"[abort] Stopping batch after {consecutive_failures} consecutive failures.",
+                                file=sys.stderr,
+                            )
+                            break
+            if args.telemetry_out:
+                write_telemetry_json(Path(args.telemetry_out), telemetry_records)
+            return 1 if failures > 0 else 0
+
+        if args.conv_command == "compose":
+            encoder = parse_video_encoder(args.encoder) if args.encoder else None
+            with PipelineSession(config) as session:
+                _, tel = run_conversation_compose_only_job(
+                    session,
+                    args.conv_id,
+                    mock_tts=bool(args.mock_tts),
+                    force_tts=bool(args.force_tts),
+                    encoder=encoder,
+                )
+            if args.telemetry_out:
+                write_telemetry_json(Path(args.telemetry_out), [tel])
+            return 0
 
     return 1
 

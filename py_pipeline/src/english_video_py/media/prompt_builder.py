@@ -2,12 +2,23 @@ from __future__ import annotations
 
 import re
 
-from english_video_py.models import ScenePlan, Storyboard
+from english_video_py.models import (
+    ConversationScenePlan,
+    ConversationStoryboard,
+    ScenePlan,
+    Storyboard,
+)
 
 STILL_PHOTO_DIRECTIVE = (
     "Photorealistic 35mm editorial still photography, vertical 9:16 portrait composition, "
     "subject framed cleanly in the upper-middle third with uncluttered negative space at top 15% and bottom 30%, "
     "rich natural lighting, shallow depth of field, zero text, no words, no letters, no captions, no logos, no watermarks."
+)
+
+CONVERSATION_STILL_DIRECTIVE = (
+    "Photorealistic 35mm candid lifestyle still photography, vertical 9:16 portrait framing, "
+    "subjects positioned in the upper-middle third with clean uncluttered negative space at top 15% and bottom 35% for dialogue subtitles, "
+    "warm natural cinematic lighting, shallow depth of field, zero text, no words, no signs, no speech bubbles, no logos, no watermarks."
 )
 
 
@@ -66,5 +77,22 @@ def build_still_image_prompt(scene: ScenePlan, storyboard: Storyboard) -> str:
     if cleaned:
         parts.append(cleaned if cleaned.endswith(".") else f"{cleaned}.")
     parts.append(STILL_PHOTO_DIRECTIVE)
+
+    return re.sub(r"\s{2,}", " ", " ".join(parts)).strip()
+
+
+def build_conversation_still_prompt(
+    scene: ConversationScenePlan,
+    storyboard: ConversationStoryboard,
+) -> str:
+    cleaned = _strip_video_only_directives(scene.flow_prompt)
+    anchor = storyboard.character_anchor.strip()
+
+    parts: list[str] = []
+    if anchor and not _mentions_character_anchor(cleaned, anchor):
+        parts.append(f"Consistent characters and setting: {re.sub(r'\.$', '', anchor)}.")
+    if cleaned:
+        parts.append(cleaned if cleaned.endswith(".") else f"{cleaned}.")
+    parts.append(CONVERSATION_STILL_DIRECTIVE)
 
     return re.sub(r"\s{2,}", " ", " ".join(parts)).strip()

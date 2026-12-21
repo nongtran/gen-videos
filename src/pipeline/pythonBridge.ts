@@ -124,3 +124,25 @@ export async function runPythonCompose(opts: PythonComposeArgs): Promise<number>
 
   return runPythonSubprocess(args);
 }
+
+export async function runPythonConversationCommand(
+  subcommand: 'list' | 'plan' | 'generate' | 'compose',
+  extraArgs: string[],
+  config: AppConfig,
+): Promise<number> {
+  if (!(await isPythonPipelineAvailable())) {
+    throw new Error(
+      `Python pipeline binary not found at ${getPythonCliPath()}.\n` +
+        `Install once with: uv sync --directory py_pipeline --python 3.12 --extra dev`,
+    );
+  }
+
+  const args: string[] = [
+    'conversation',
+    subcommand,
+    ...extraArgs,
+    '--output-dir',
+    config.outputDir,
+  ];
+  return runPythonSubprocess(args);
+}

@@ -56,6 +56,12 @@ export interface AppConfig {
   tiktokStudioUrl: string;
   tiktokScheduleTimezone: string;
   tiktokScheduleTimes: string[];
+  convGroupSize: number;
+  convTtsSpeed: number;
+  convPlaylistPrefix: string;
+  convYoutubeScheduleTimes: string[];
+  convFacebookScheduleTimes: string[];
+  convTiktokScheduleTimes: string[];
 }
 
 function resolveMaybeRelative(value: string, fallback: string): string {
@@ -178,6 +184,18 @@ export function loadConfig(): AppConfig {
     process.env.TIKTOK_SCHEDULE_TIMES,
     youtubeScheduleTimes,
   );
+  const convYoutubeScheduleTimes = parseTimeList(
+    process.env.CONV_YOUTUBE_SCHEDULE_TIMES,
+    ['12:00'],
+  );
+  const convFacebookScheduleTimes = parseTimeList(
+    process.env.CONV_FACEBOOK_SCHEDULE_TIMES,
+    convYoutubeScheduleTimes,
+  );
+  const convTiktokScheduleTimes = parseTimeList(
+    process.env.CONV_TIKTOK_SCHEDULE_TIMES,
+    convYoutubeScheduleTimes,
+  );
 
   const localImageModel = parseLocalImageModel(process.env.LOCAL_IMAGE_MODEL);
   const defaultSteps = localImageModel === 'schnell' ? 4 : 9;
@@ -230,5 +248,11 @@ export function loadConfig(): AppConfig {
     ).trim(),
     tiktokScheduleTimezone,
     tiktokScheduleTimes,
+    convGroupSize: Math.min(5, Math.max(3, parsePositiveInt(process.env.CONV_GROUP_SIZE, 4))),
+    convTtsSpeed: parseTtsSpeed(process.env.CONV_TTS_SPEED, 0.94),
+    convPlaylistPrefix: (process.env.CONV_PLAYLIST_PREFIX ?? 'Daily Conversation').trim(),
+    convYoutubeScheduleTimes,
+    convFacebookScheduleTimes,
+    convTiktokScheduleTimes,
   };
 }

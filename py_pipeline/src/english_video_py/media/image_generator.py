@@ -194,7 +194,7 @@ class GeminiApiImageGenerator:
 def generate_mock_clip(output_path: Path, scene_index: int, duration_sec: float = 8.0) -> None:
     """Generates a deterministic synthetic 9:16 30fps MP4 clip matching MockFlowDriver."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    colors = {1: "0x1e293b", 2: "0x172554", 3: "0x064e3b"}
+    colors = {1: "0x1e293b", 2: "0x172554", 3: "0x064e3b", 4: "0x312e81"}
     color = colors.get(scene_index, "0x1e293b")
     subprocess.run(
         [

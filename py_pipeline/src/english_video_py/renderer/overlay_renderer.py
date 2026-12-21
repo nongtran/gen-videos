@@ -3,7 +3,17 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from english_video_py.models import RenderedOverlays, Storyboard
+from english_video_py.models import (
+    ConversationRenderedOverlays,
+    ConversationStoryboard,
+    RenderedOverlays,
+    Storyboard,
+)
+from english_video_py.renderer.conversation_overlays import (
+    render_conversation_header_html,
+    render_conversation_recap_html,
+    render_conversation_turn_html,
+)
 from english_video_py.renderer.overlay_templates import (
     render_header_html,
     render_scene1_hook_html,
@@ -64,6 +74,51 @@ class PersistentOverlayRenderer:
         overlays_dir = job_dir / "overlays"
         overlays_dir.mkdir(parents=True, exist_ok=True)
         return self._executor.submit(self._render_on_worker, storyboard, overlays_dir).result()
+
+    def _render_conversation_on_worker(
+        self, storyboard: ConversationStoryboard, overlays_dir: Path
+    ) -> ConversationRenderedOverlays:
+        page = self._ensure_page_on_worker()
+        header_path = str(overlays_dir / "header.png")
+        recap_path = str(overlays_dir / "recap.png")
+        turn_paths: list[str] = []
+
+        tasks: list[tuple[str, str]] = [
+            (render_conversation_header_html(storyboard), header_path),
+        ]
+        heard_ids: set[str] = set()
+        for turn in storyboard.turns:
+            out_path = str(overlays_dir / f"turn-{turn.turn_index}.png")
+            turn_paths.append(out_path)
+            tasks.append(
+                (
+                    render_conversation_turn_html(storyboard, turn, heard_vocab_ids=set(heard_ids)),
+                    out_path,
+                )
+            )
+            if turn.vocab_id_used:
+                heard_ids.add(turn.vocab_id_used)
+
+        tasks.append((render_conversation_recap_html(storyboard), recap_path))
+
+        for html_content, out_path in tasks:
+            page.set_content(html_content, wait_until="load")
+            page.screenshot(path=out_path, omit_background=True, type="png")
+
+        return ConversationRenderedOverlays(
+            header=header_path,
+            turns=turn_paths,
+            recap=recap_path,
+        )
+
+    def render_conversation_overlays(
+        self, storyboard: ConversationStoryboard, job_dir: Path
+    ) -> ConversationRenderedOverlays:
+        overlays_dir = job_dir / "overlays"
+        overlays_dir.mkdir(parents=True, exist_ok=True)
+        return self._executor.submit(
+            self._render_conversation_on_worker, storyboard, overlays_dir
+        ).result()
 
     def _close_on_worker(self) -> None:
         try:

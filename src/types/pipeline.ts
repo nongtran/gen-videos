@@ -110,19 +110,28 @@ export interface YouTubePublishState extends PlatformPublishState {
   playlistName?: string;
 }
 
+export type ContentFormat = 'vocab' | 'daily-conversation';
+
 export interface JobState {
   vocabId: string;
+  conversationId?: string;
+  format?: ContentFormat;
+  title?: string;
+  level?: CEFRLevel;
+  vocabWords?: string[];
   word: string;
   status: 'planned' | 'in_progress' | 'composed' | 'published' | 'failed';
   storyboardPath?: string;
   metadataPath?: string;
-  clips: [ClipArtifact, ClipArtifact, ClipArtifact];
-  tts: [TtsArtifact, TtsArtifact, TtsArtifact];
+  clips: ClipArtifact[];
+  tts: Array<TtsArtifact | Record<string, unknown>>;
   overlayPaths?: {
     header: string;
-    scene1: string;
-    scene2: string;
-    scene3: string;
+    scene1?: string;
+    scene2?: string;
+    scene3?: string;
+    turns?: string[];
+    recap?: string;
   };
   finalVideoPath?: string;
   finalDurationSec?: number;
@@ -136,6 +145,7 @@ export interface JobState {
 export interface ScheduledSlotEntry {
   vocabId: string;
   word: string;
+  format?: ContentFormat;
   scheduledAtIso: string;
   localDate: string;
   localTime: string;

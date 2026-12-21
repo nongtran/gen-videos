@@ -3,6 +3,11 @@ import path from 'node:path';
 import type { JobState, PlatformPublishState, PublishPlatform } from '../types/pipeline.js';
 
 export const PUBLISHED_SUBDIR = 'published';
+export const CONVERSATIONS_SUBDIR = 'conversations';
+
+export function getConversationsRootDir(outputDir: string): string {
+  return path.join(outputDir, CONVERSATIONS_SUBDIR);
+}
 
 export function getPlatformPublishState(
   state: JobState,
@@ -106,19 +111,39 @@ export function rebaseJobStatePaths(state: JobState, fromDir: string, toDir: str
     clips: state.clips.map((c) => ({
       ...c,
       filePath: rebasePath(c.filePath, fromDir, toDir),
-    })) as JobState['clips'],
-    tts: state.tts.map((t) => ({
-      ...t,
-      filePath: rebasePath(t.filePath, fromDir, toDir),
-    })) as JobState['tts'],
+      imagePath: rebasePath(c.imagePath, fromDir, toDir),
+    })),
+    tts: state.tts.map((t) => {
+      const rec = t as { filePath?: string };
+      return {
+        ...t,
+        filePath: rebasePath(rec.filePath, fromDir, toDir),
+      };
+    }),
   };
 
   if (state.overlayPaths) {
     next.overlayPaths = {
       header: rebasePath(state.overlayPaths.header, fromDir, toDir) ?? state.overlayPaths.header,
-      scene1: rebasePath(state.overlayPaths.scene1, fromDir, toDir) ?? state.overlayPaths.scene1,
-      scene2: rebasePath(state.overlayPaths.scene2, fromDir, toDir) ?? state.overlayPaths.scene2,
-      scene3: rebasePath(state.overlayPaths.scene3, fromDir, toDir) ?? state.overlayPaths.scene3,
+      ...(state.overlayPaths.scene1
+        ? { scene1: rebasePath(state.overlayPaths.scene1, fromDir, toDir) ?? state.overlayPaths.scene1 }
+        : {}),
+      ...(state.overlayPaths.scene2
+        ? { scene2: rebasePath(state.overlayPaths.scene2, fromDir, toDir) ?? state.overlayPaths.scene2 }
+        : {}),
+      ...(state.overlayPaths.scene3
+        ? { scene3: rebasePath(state.overlayPaths.scene3, fromDir, toDir) ?? state.overlayPaths.scene3 }
+        : {}),
+      ...(Array.isArray(state.overlayPaths.turns)
+        ? {
+            turns: state.overlayPaths.turns.map(
+              (p) => rebasePath(p, fromDir, toDir) ?? p,
+            ),
+          }
+        : {}),
+      ...(state.overlayPaths.recap
+        ? { recap: rebasePath(state.overlayPaths.recap, fromDir, toDir) ?? state.overlayPaths.recap }
+        : {}),
     };
   }
 
@@ -175,7 +200,10 @@ export async function listReadyToPublishJobIds(
         if (!entry.isDirectory() || entry.name.startsWith('_')) {
           continue;
         }
-        if (skipPublishedSubdir && entry.name === PUBLISHED_SUBDIR) {
+        if (
+          skipPublishedSubdir &&
+          (entry.name === PUBLISHED_SUBDIR || entry.name === CONVERSATIONS_SUBDIR)
+        ) {
           continue;
         }
         const jobDir = path.join(dirPath, entry.name);

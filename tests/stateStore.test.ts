@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   archivePublishedJobDir,
   createInitialJobState,
+  getConversationsRootDir,
   getJobDir,
   getPublishedJobDir,
   listReadyToPublishJobIds,
@@ -46,7 +47,7 @@ describe('stateStore published archive', () => {
     const { archivedDir, updatedState } = await archivePublishedJobDir(tmpOut, vocabId, state);
     expect(archivedDir).toBe(getPublishedJobDir(tmpOut, vocabId));
     expect(updatedState.finalVideoPath).toBe(path.join(archivedDir, 'final.mp4'));
-    expect(updatedState.clips[0].filePath).toBe(path.join(archivedDir, 'clips', 'scene-1.mp4'));
+    expect(updatedState.clips[0]?.filePath).toBe(path.join(archivedDir, 'clips', 'scene-1.mp4'));
 
     const resolved = await resolveExistingJob(tmpOut, vocabId);
     expect(resolved?.isArchived).toBe(true);
@@ -64,5 +65,49 @@ describe('stateStore published archive', () => {
     updatedState.tiktok = { status: 'published', videoUrl: 'https://www.tiktok.com/@learn.with.bi' };
     await saveJobState(archivedDir, updatedState);
     expect(await listReadyToPublishJobIds(tmpOut, ['facebook', 'tiktok'])).toEqual([]);
+  });
+
+  it('isolates output/conversations/ from vocab ready list and rebases conversation overlayPaths on archive', async () => {
+    const rootOut = await fs.mkdtemp(path.join(os.tmpdir(), 'english-video-conv-state-'));
+    try {
+      const convRoot = getConversationsRootDir(rootOut);
+      const convId = 'conv-work-life-p1';
+      const convDir = getJobDir(convRoot, convId);
+      await fs.mkdir(path.join(convDir, 'overlays'), { recursive: true });
+      const finalPath = path.join(convDir, 'final.mp4');
+      await fs.writeFile(finalPath, 'fake-conv-mp4');
+
+      const state = createInitialJobState(convId, 'boundary, empathy, milestone');
+      state.conversationId = convId;
+      state.format = 'daily-conversation';
+      state.status = 'composed';
+      state.finalVideoPath = finalPath;
+      state.overlayPaths = {
+        header: path.join(convDir, 'overlays', 'header.png'),
+        turns: [
+          path.join(convDir, 'overlays', 'turn-1.png'),
+          path.join(convDir, 'overlays', 'turn-2.png'),
+        ],
+        recap: path.join(convDir, 'overlays', 'recap.png'),
+      };
+      await saveJobState(convDir, state);
+
+      // Root vocab ready list must NOT include conversations/
+      expect(await listReadyToPublishJobIds(rootOut, ['youtube'])).toEqual([]);
+      // Conversations root ready list MUST include convId
+      expect(await listReadyToPublishJobIds(convRoot, ['youtube'])).toEqual([convId]);
+
+      state.status = 'published';
+      state.youtube = { status: 'published', videoUrl: 'https://youtube.com/shorts/conv1' };
+      const { archivedDir, updatedState } = await archivePublishedJobDir(convRoot, convId, state);
+      expect(archivedDir).toBe(path.join(convRoot, 'published', convId));
+      expect(updatedState.overlayPaths?.turns).toEqual([
+        path.join(archivedDir, 'overlays', 'turn-1.png'),
+        path.join(archivedDir, 'overlays', 'turn-2.png'),
+      ]);
+      expect(updatedState.overlayPaths?.recap).toBe(path.join(archivedDir, 'overlays', 'recap.png'));
+    } finally {
+      await fs.rm(rootOut, { recursive: true, force: true });
+    }
   });
 });

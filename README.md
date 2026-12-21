@@ -107,6 +107,34 @@ npm run cli -- publish --all-ready --platform facebook,tiktok --limit 3 --dry-ru
 npm run cli -- summary
 ```
 
+### 5. Real Daily Conversation Short Videos (3–5 Vocab Words, 30–45s Dual-Voice)
+
+Generate natural 2-person US English daily conversations that weave 3–5 existing vocabulary words into 6–8 turns with rotated US male/female voices, Bilingual Dialogue Cards, inline vocab callouts, and a final Vocab Recap card:
+
+```bash
+# List auto-grouped 3–5 word conversation packs from your vocab catalog
+npm run cli -- conversation list --level B2 --limit 10
+
+# Preview script & 4-angle visual prompts only (saves to output/conversations/<conv-id>/)
+npm run cli -- conversation plan --level B2 --limit 1
+
+# Generate 1 complete 30–45s Daily Conversation video (mflux + Gemini dialogue + Kokoro dual voices + VideoToolbox)
+npm run cli -- conversation generate --level B2 --limit 1
+
+# Or pick custom words manually
+npm run cli -- conversation generate --words boundary,empathy,peers,milestone
+
+# Fast offline smoke test (synthetic clips + real Kokoro dual voices)
+npm run cli -- conversation generate --level B2 --limit 1 --provider mock
+
+# Re-compose overlays / TTS without regenerating AI scene clips
+npm run cli -- conversation compose --id <conv-id>
+
+# Preview or auto-schedule composed Daily Conversation videos (defaults to 12:00 slots on shared ledger)
+npm run cli -- conversation publish --all-ready --dry-run
+npm run cli -- conversation publish --all-ready
+```
+
 ## Output Structure (`output/`)
 
 - `SUMMARY.md` — Auto-updated overview of total videos needed, created count, published count, CEFR level breakdown, and full list of published YouTube videos

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AppConfig } from '../config.js';
 import type {
+  ContentFormat,
   PublishPlatform,
   PublishScheduleLedger,
   ScheduledSlotEntry,
@@ -312,12 +313,14 @@ export class ScheduleLedgerStore {
     word: string,
     slot: ComputedSlot,
     videoUrl?: string,
+    format?: ContentFormat,
   ): Promise<void> {
     const ledger = await this.load();
     const filtered = ledger.entries.filter((e) => e.vocabId !== vocabId);
     const entry: ScheduledSlotEntry = {
       vocabId,
       word,
+      ...(format ? { format } : {}),
       scheduledAtIso: slot.scheduledAtIso,
       localDate: slot.localDate,
       localTime: slot.localTime,
@@ -334,27 +337,28 @@ export class ScheduleLedgerStore {
 export function createPlatformLedgerStore(
   platform: PublishPlatform,
   config: AppConfig,
+  options: { dailyTimesOverride?: string[] } = {},
 ): ScheduleLedgerStore {
   switch (platform) {
     case 'youtube':
       return new ScheduleLedgerStore(
         config.outputDir,
         config.youtubeScheduleTimezone,
-        config.youtubeScheduleTimes,
+        options.dailyTimesOverride ?? config.youtubeScheduleTimes,
         { platform: 'youtube' },
       );
     case 'facebook':
       return new ScheduleLedgerStore(
         config.outputDir,
         config.facebookScheduleTimezone,
-        config.facebookScheduleTimes,
+        options.dailyTimesOverride ?? config.facebookScheduleTimes,
         { platform: 'facebook' },
       );
     case 'tiktok':
       return new ScheduleLedgerStore(
         config.outputDir,
         config.tiktokScheduleTimezone,
-        config.tiktokScheduleTimes,
+        options.dailyTimesOverride ?? config.tiktokScheduleTimes,
         { platform: 'tiktok' },
       );
   }

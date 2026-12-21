@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 CEFRLevel = Literal["A1", "A2", "B1", "B2", "C1"]
 JourneyTheme = Literal["emerald", "indigo", "sky", "amber", "rose", "violet"]
 SceneRole = Literal["hook", "example", "tip"]
+SpeakerId = Literal["A", "B"]
+ConversationSceneRole = Literal["establishing", "speaker-a", "speaker-b", "wrap-up"]
 ArtifactStatus = Literal["pending", "completed", "failed"]
 ClipProviderType = Literal["local-image", "gemini-image", "google-flow", "mock"]
 KenBurnsMotionPreset = Literal["dolly-in", "pan-right", "pan-left", "pull-back"]
@@ -128,7 +130,7 @@ class Storyboard(CamelModel):
 
 
 class ClipArtifact(CamelModel):
-    scene_index: Literal[1, 2, 3] = Field(alias="sceneIndex")
+    scene_index: int = Field(ge=1, le=4, alias="sceneIndex")
     status: ArtifactStatus = "pending"
     file_path: str | None = Field(default=None, alias="filePath")
     image_path: str | None = Field(default=None, alias="imagePath")
@@ -178,6 +180,119 @@ class JobState(CamelModel):
     clips: list[ClipArtifact] = Field(min_length=3, max_length=3)
     tts: list[TtsArtifact] = Field(min_length=3, max_length=3)
     overlay_paths: RenderedOverlays | None = Field(default=None, alias="overlayPaths")
+    final_video_path: str | None = Field(default=None, alias="finalVideoPath")
+    final_duration_sec: float | None = Field(default=None, alias="finalDurationSec")
+    youtube: YouTubePublishState = Field(default_factory=YouTubePublishState)
+    facebook: PlatformPublishState | None = None
+    tiktok: PlatformPublishState | None = None
+    updated_at: str = Field(alias="updatedAt")
+    last_error: str | None = Field(default=None, alias="lastError")
+
+
+class SpeakerProfile(CamelModel):
+    id: SpeakerId
+    name: str
+    gender: Literal["female", "male"]
+    role: str = ""
+    accent_color: str = Field(alias="accentColor")
+    voice_kokoro: str = Field(alias="voiceKokoro")
+    voice_edge: str = Field(alias="voiceEdge")
+    voice_gemini: str = Field(alias="voiceGemini")
+    voice_mac: str = Field(alias="voiceMac")
+
+
+class ConversationVocabRef(CamelModel):
+    vocab_id: str = Field(alias="vocabId")
+    word: str
+    ipa: str
+    part_of_speech: str = Field(alias="partOfSpeech")
+    meaning_vi: str = Field(alias="meaningVi")
+    definition_en: str = Field(alias="definitionEn")
+    level: CEFRLevel
+
+
+class ConversationTurn(CamelModel):
+    turn_index: int = Field(ge=1, alias="turnIndex")
+    speaker_id: SpeakerId = Field(alias="speakerId")
+    text_en: str = Field(alias="textEn")
+    text_vi: str = Field(alias="textVi")
+    vocab_id_used: str | None = Field(default=None, alias="vocabIdUsed")
+    scene_index: int = Field(ge=1, le=4, alias="sceneIndex")
+    emotion: str = "natural"
+    start_sec: float = Field(default=0.0, alias="startSec")
+    end_sec: float = Field(default=0.0, alias="endSec")
+    tts_duration_sec: float = Field(default=0.0, alias="ttsDurationSec")
+
+
+class ConversationScenePlan(CamelModel):
+    scene_index: int = Field(ge=1, le=4, alias="sceneIndex")
+    role: ConversationSceneRole
+    timeline_start_sec: float = Field(default=0.0, alias="timelineStartSec")
+    timeline_end_sec: float = Field(default=0.0, alias="timelineEndSec")
+    clip_trim_duration_sec: float = Field(default=0.0, alias="clipTrimDurationSec")
+    flow_prompt: str = Field(alias="flowPrompt")
+
+
+class ConversationStoryboard(CamelModel):
+    conversation_id: str = Field(alias="conversationId")
+    format: Literal["daily-conversation"] = "daily-conversation"
+    title_en: str = Field(alias="titleEn")
+    title_vi: str = Field(alias="titleVi")
+    setting: str
+    level: CEFRLevel
+    topic: str
+    journey_id: str = Field(alias="journeyId")
+    emoji: str
+    theme: JourneyTheme
+    palette: ThemePalette
+    speakers: list[SpeakerProfile] = Field(min_length=2, max_length=2)
+    vocab_items: list[ConversationVocabRef] = Field(alias="vocabItems", min_length=1, max_length=6)
+    turns: list[ConversationTurn] = Field(min_length=4, max_length=10)
+    scenes: list[ConversationScenePlan] = Field(min_length=3, max_length=4)
+    recap_tts_text: str = Field(alias="recapTtsText")
+    recap_start_sec: float = Field(default=0.0, alias="recapStartSec")
+    recap_duration_sec: float = Field(default=4.5, alias="recapDurationSec")
+    total_duration_sec: float = Field(default=36.0, alias="totalDurationSec")
+    crossfade_sec: float = Field(default=0.3, alias="crossfadeSec")
+    aspect_ratio: Literal["9:16"] = Field(default="9:16", alias="aspectRatio")
+    prompt_source: Literal["gemini", "template"] = Field(alias="promptSource")
+    character_anchor: str = Field(alias="characterAnchor")
+    youtube: YouTubeMetadata
+    created_at: str = Field(alias="createdAt")
+
+
+class ConversationTtsArtifact(CamelModel):
+    key: str
+    turn_index: int | None = Field(default=None, alias="turnIndex")
+    speaker_id: SpeakerId = Field(alias="speakerId")
+    status: ArtifactStatus = "pending"
+    file_path: str | None = Field(default=None, alias="filePath")
+    duration_sec: float | None = Field(default=None, alias="durationSec")
+    voice: str | None = None
+    rate_used: str | None = Field(default=None, alias="rateUsed")
+    updated_at: str | None = Field(default=None, alias="updatedAt")
+
+
+class ConversationRenderedOverlays(CamelModel):
+    header: str
+    turns: list[str] = Field(default_factory=list)
+    recap: str
+
+
+class ConversationJobState(CamelModel):
+    conversation_id: str = Field(alias="conversationId")
+    vocab_id: str = Field(alias="vocabId")
+    format: Literal["daily-conversation"] = "daily-conversation"
+    title: str
+    word: str
+    level: CEFRLevel
+    vocab_words: list[str] = Field(default_factory=list, alias="vocabWords")
+    status: Literal["planned", "in_progress", "composed", "published", "failed"] = "planned"
+    storyboard_path: str | None = Field(default=None, alias="storyboardPath")
+    metadata_path: str | None = Field(default=None, alias="metadataPath")
+    clips: list[ClipArtifact] = Field(default_factory=list)
+    tts: list[ConversationTtsArtifact] = Field(default_factory=list)
+    overlay_paths: ConversationRenderedOverlays | None = Field(default=None, alias="overlayPaths")
     final_video_path: str | None = Field(default=None, alias="finalVideoPath")
     final_duration_sec: float | None = Field(default=None, alias="finalDurationSec")
     youtube: YouTubePublishState = Field(default_factory=YouTubePublishState)

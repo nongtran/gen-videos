@@ -45,6 +45,15 @@ class AppConfig:
     video_encoder: VideoEncoderType = "videotoolbox"
     compose_mode: ComposeModeType = "standard"
     parallel_stages: bool = True
+    conv_group_size: int = 4
+    conv_tts_speed: float = 0.94
+    conv_voice_a_kokoro: str = ""
+    conv_voice_b_kokoro: str = ""
+    conv_voice_a_edge: str = ""
+    conv_voice_b_edge: str = ""
+    conv_voice_a_mac: str = "Samantha"
+    conv_voice_b_mac: str = "Daniel"
+    conv_playlist_prefix: str = "Daily Conversation"
 
 
 def _resolve_maybe_relative(value: str | None, fallback: str) -> Path:
@@ -127,6 +136,11 @@ def _parse_positive_int(raw: str | None, fallback: int) -> int:
         return fallback
 
 
+def parse_conv_group_size(raw: str | None, fallback: int = 4) -> int:
+    n = _parse_positive_int(raw, fallback)
+    return max(3, min(5, n))
+
+
 def load_config(output_dir_override: str | None = None) -> AppConfig:
     env_file = PROJECT_ROOT / ".env"
     if env_file.exists():
@@ -169,4 +183,13 @@ def load_config(output_dir_override: str | None = None) -> AppConfig:
         video_encoder=parse_video_encoder(os.getenv("PY_VIDEO_ENCODER")),
         compose_mode=parse_compose_mode(os.getenv("PY_COMPOSE_MODE")),
         parallel_stages=(os.getenv("PY_PARALLEL_STAGES") or "true").strip().lower() not in ("0", "false", "no"),
+        conv_group_size=parse_conv_group_size(os.getenv("CONV_GROUP_SIZE"), 4),
+        conv_tts_speed=parse_tts_speed(os.getenv("CONV_TTS_SPEED"), 0.94),
+        conv_voice_a_kokoro=(os.getenv("CONV_VOICE_A_KOKORO") or "").strip(),
+        conv_voice_b_kokoro=(os.getenv("CONV_VOICE_B_KOKORO") or "").strip(),
+        conv_voice_a_edge=(os.getenv("CONV_VOICE_A_EDGE") or "").strip(),
+        conv_voice_b_edge=(os.getenv("CONV_VOICE_B_EDGE") or "").strip(),
+        conv_voice_a_mac=(os.getenv("CONV_VOICE_A_MAC") or "Samantha").strip(),
+        conv_voice_b_mac=(os.getenv("CONV_VOICE_B_MAC") or "Daniel").strip(),
+        conv_playlist_prefix=(os.getenv("CONV_PLAYLIST_PREFIX") or "Daily Conversation").strip(),
     )

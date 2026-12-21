@@ -14,7 +14,13 @@ import numpy as np
 
 from english_video_py.composer.ffprobe import probe_media
 from english_video_py.config import KokoroDtype, TtsProviderType
-from english_video_py.models import ScenePlan, Storyboard, TtsArtifact
+from english_video_py.models import (
+    ConversationStoryboard,
+    ConversationTtsArtifact,
+    ScenePlan,
+    Storyboard,
+    TtsArtifact,
+)
 
 SEGMENT_PAUSE_SEC = 0.55
 KOKORO_CACHE_DIR = Path.home() / ".cache" / "kokoro-onnx"
@@ -32,6 +38,7 @@ class TtsGeneratorOptions:
     mac_wpm: int = 145
     base_rate: str = "-12%"
     gemini_api_key: str = ""
+    gemini_voice: str = "Kore"
     use_mock: bool = False
     edge_timeout_sec: float = 8.0
 
@@ -208,19 +215,21 @@ class PersistentTtsEngine:
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError(f'Edge TTS returned empty audio for text: "{text}"')
 
-    def _synthesize_gemini(self, text: str, output_path: Path, api_key: str) -> None:
+    def _synthesize_gemini(
+        self, text: str, output_path: Path, api_key: str, gemini_voice: str = "Kore"
+    ) -> None:
         from google import genai
         from google.genai import types
 
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
             model="gemini-3.8-flash-lite-tts",
-            contents=f"Read clearly, warmly, and at a slightly slow, unhurried teaching pace in natural American English: {text}",
+            contents=f"Read clearly, warmly, and at a natural American English pace: {text}",
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],
                 speech_config=types.SpeechConfig(
                     voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Kore")
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
                     )
                 ),
             ),
@@ -324,8 +333,8 @@ class PersistentTtsEngine:
         # 3. Optional cloud fallback: Gemini TTS
         if options.provider in ("gemini", "auto") and options.gemini_api_key and not self._gemini_quota_exhausted:
             try:
-                self._synthesize_gemini(text, output_path, options.gemini_api_key)
-                return "gemini-3.8-flash-lite-tts:Kore", "teaching-pace"
+                self._synthesize_gemini(text, output_path, options.gemini_api_key, options.gemini_voice)
+                return f"gemini-3.8-flash-lite-tts:{options.gemini_voice}", "natural-pace"
             except Exception as err:
                 if options.provider == "gemini":
                     raise
@@ -457,5 +466,133 @@ class PersistentTtsEngine:
                     effective_opts.provider = "gemini"
 
             results.append(artifact)
+
+        return results, total_model_load_sec
+
+    def _synthesize_conversation_item(
+        self,
+        *,
+        key: str,
+        turn_index: int | None,
+        speaker_id: str,
+        text: str,
+        output_path: Path,
+        options: TtsGeneratorOptions,
+        max_duration_sec: float,
+        mock_freq_hz: int,
+    ) -> ConversationTtsArtifact:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if options.use_mock:
+            word_count = max(3, len(text.split()))
+            mock_dur = round(min(max_duration_sec - 0.3, max(1.8, word_count / 3.2)), 2)
+            self._generate_mock_tone(output_path, mock_dur, mock_freq_hz)
+            info = probe_media(output_path)
+            return ConversationTtsArtifact(
+                key=key,
+                turnIndex=turn_index,
+                speakerId=speaker_id,  # type: ignore[arg-type]
+                status="completed",
+                filePath=str(output_path),
+                durationSec=info.duration_sec,
+                voice=f"mock-sine-{speaker_id.lower()}",
+                rateUsed="+0%",
+                updatedAt=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            )
+
+        voice_used, rate_used = self._synthesize_cascade(text, output_path, options)
+        info = probe_media(output_path)
+        duration_sec = info.duration_sec
+        if duration_sec > max_duration_sec:
+            duration_sec = self._speed_up_to_fit(output_path, max_duration_sec, duration_sec)
+            rate_used = f"{rate_used} (fitted)"
+
+        return ConversationTtsArtifact(
+            key=key,
+            turnIndex=turn_index,
+            speakerId=speaker_id,  # type: ignore[arg-type]
+            status="completed",
+            filePath=str(output_path),
+            durationSec=duration_sec,
+            voice=voice_used,
+            rateUsed=rate_used,
+            updatedAt=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        )
+
+    def generate_conversation_tts(
+        self,
+        storyboard: ConversationStoryboard,
+        job_dir: Path,
+        options_a: TtsGeneratorOptions,
+        options_b: TtsGeneratorOptions,
+        existing: list[ConversationTtsArtifact] | None = None,
+    ) -> tuple[list[ConversationTtsArtifact], float]:
+        """Synthesizes dual-voice MP3s for every dialogue turn plus Speaker A's Quick Recap outro."""
+        tts_dir = job_dir / "tts"
+        existing_by_key = {a.key: a for a in (existing or [])}
+        results: list[ConversationTtsArtifact] = []
+        opts_by_speaker = {
+            "A": TtsGeneratorOptions(**options_a.__dict__),
+            "B": TtsGeneratorOptions(**options_b.__dict__),
+        }
+        total_model_load_sec = 0.0
+
+        def _lock_provider(voice: str | None) -> None:
+            if not voice:
+                return
+            for sp_opts in opts_by_speaker.values():
+                if sp_opts.provider != "auto":
+                    continue
+                if voice.startswith("kokoro:"):
+                    sp_opts.provider = "kokoro"
+                elif voice.startswith("macos:"):
+                    sp_opts.provider = "macos"
+                elif voice.startswith("gemini-"):
+                    sp_opts.provider = "gemini"
+
+        for turn in storyboard.turns:
+            key = f"turn-{turn.turn_index}"
+            prev = existing_by_key.get(key)
+            if prev and prev.status == "completed" and prev.file_path and Path(prev.file_path).exists():
+                results.append(prev)
+                continue
+
+            sp_opts = opts_by_speaker[turn.speaker_id]
+            mock_freq = 330 if turn.speaker_id == "A" else 240
+            art = self._synthesize_conversation_item(
+                key=key,
+                turn_index=turn.turn_index,
+                speaker_id=turn.speaker_id,
+                text=turn.text_en,
+                output_path=tts_dir / f"{key}.mp3",
+                options=sp_opts,
+                max_duration_sec=6.2,
+                mock_freq_hz=mock_freq,
+            )
+            total_model_load_sec += self.last_model_load_sec
+            self.last_model_load_sec = 0.0
+            _lock_provider(art.voice)
+            results.append(art)
+
+        # Recap outro read by Speaker A
+        recap_key = "recap"
+        prev_recap = existing_by_key.get(recap_key)
+        if prev_recap and prev_recap.status == "completed" and prev_recap.file_path and Path(prev_recap.file_path).exists():
+            results.append(prev_recap)
+        else:
+            recap_opts = TtsGeneratorOptions(**opts_by_speaker["A"].__dict__)
+            recap_opts.speed = max(recap_opts.speed, 0.95)
+            recap_art = self._synthesize_conversation_item(
+                key=recap_key,
+                turn_index=None,
+                speaker_id="A",
+                text=storyboard.recap_tts_text,
+                output_path=tts_dir / "recap.mp3",
+                options=recap_opts,
+                max_duration_sec=5.0,
+                mock_freq_hz=440,
+            )
+            total_model_load_sec += self.last_model_load_sec
+            self.last_model_load_sec = 0.0
+            results.append(recap_art)
 
         return results, total_model_load_sec

@@ -27,10 +27,11 @@ import {
 import {
   parseVideoEngine,
   runPythonCompose,
+  runPythonConversationCommand,
   runPythonGenerateBatch,
   shouldUsePythonEngine,
 } from './pipeline/pythonBridge.js';
-import { listReadyToPublishJobIds } from './pipeline/stateStore.js';
+import { getConversationsRootDir, listReadyToPublishJobIds } from './pipeline/stateStore.js';
 import { updateSummaryFile } from './pipeline/summaryReport.js';
 
 function parseLevel(val?: string): CEFRLevel | undefined {
@@ -511,8 +512,253 @@ program
     console.log(`  - Đã publish YouTube:       ${data.totalPublished}`);
     console.log(`  - Đã publish Facebook:      ${data.totalPublishedFacebook}`);
     console.log(`  - Đã publish TikTok:        ${data.totalPublishedTikTok}`);
-    console.log(`  - Đã tạo, chờ publish YT:   ${data.totalReadyToPublish}`);
+  console.log(`  - Đã tạo, chờ publish YT:   ${data.totalReadyToPublish}`);
     console.log(`  - Còn lại chưa tạo:         ${data.totalRemaining}`);
+    if (data.conversations.totalCreated > 0) {
+      console.log(`  - Hội thoại đã tạo:         ${data.conversations.totalCreated}`);
+      console.log(`  - Hội thoại đã publish YT:  ${data.conversations.totalPublished}`);
+      console.log(`  - Hội thoại chờ publish YT: ${data.conversations.totalReadyToPublish}`);
+    }
+  });
+
+const conversationCmd = program
+  .command('conversation')
+  .description('Real Daily Conversation 9:16 short video pipeline (3-5 vocab words per 30-45s episode)');
+
+conversationCmd
+  .command('list')
+  .description('List auto-grouped 3-5 word Daily Conversation packs from the vocab catalog')
+  .option('--level <level>', 'Filter by CEFR level (A2, B1, B2, C1)')
+  .option('--topic <topic>', 'Filter by topic keyword')
+  .option('--file <file>', 'Filter by source JSON file name')
+  .option('--journey <journey>', 'Filter by journey ID')
+  .option('--group-size <n>', 'Target words per conversation (3-5)')
+  .option('--limit <n>', 'Max packs to display', '20')
+  .option('--offset <n>', 'Skip first N packs', '0')
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = [];
+    if (opts.level) args.push('--level', parseLevel(opts.level)!);
+    if (opts.topic) args.push('--topic', opts.topic);
+    if (opts.file) args.push('--file', opts.file);
+    if (opts.journey) args.push('--journey', opts.journey);
+    if (opts.groupSize) args.push('--group-size', String(opts.groupSize));
+    if (opts.limit) args.push('--limit', String(opts.limit));
+    if (opts.offset) args.push('--offset', String(opts.offset));
+    const exitCode = await runPythonConversationCommand('list', args, config);
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+conversationCmd
+  .command('plan')
+  .description('Plan Daily Conversation storyboard.json, script.txt, and metadata.json')
+  .option('--id <convId>', 'Exact conversation pack ID')
+  .option('--words <words>', 'Comma-separated words for a custom conversation pack (e.g. boundary,empathy,peers)')
+  .option('--ids <vocabIds>', 'Comma-separated vocab IDs for a custom pack')
+  .option('--level <level>', 'Filter by CEFR level')
+  .option('--topic <topic>', 'Filter by topic')
+  .option('--file <file>', 'Filter by source JSON file')
+  .option('--journey <journey>', 'Filter by journey ID')
+  .option('--group-size <n>', 'Target words per conversation (3-5)')
+  .option('--limit <n>', 'Max packs to plan', '1')
+  .option('--offset <n>', 'Skip first N packs', '0')
+  .option('--no-ai-prompts', 'Disable Gemini Flash script generation and use deterministic template')
+  .option('--voice-a <voice>', 'Override Speaker A voice (Kokoro or Edge)')
+  .option('--voice-b <voice>', 'Override Speaker B voice (Kokoro or Edge)')
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = [];
+    if (opts.id) args.push('--id', opts.id);
+    if (opts.words) args.push('--words', opts.words);
+    if (opts.ids) args.push('--ids', opts.ids);
+    if (opts.level) args.push('--level', parseLevel(opts.level)!);
+    if (opts.topic) args.push('--topic', opts.topic);
+    if (opts.file) args.push('--file', opts.file);
+    if (opts.journey) args.push('--journey', opts.journey);
+    if (opts.groupSize) args.push('--group-size', String(opts.groupSize));
+    if (opts.limit) args.push('--limit', String(opts.limit));
+    if (opts.offset) args.push('--offset', String(opts.offset));
+    if (opts.aiPrompts === false) args.push('--no-ai-prompts');
+    if (opts.voiceA) args.push('--voice-a', opts.voiceA);
+    if (opts.voiceB) args.push('--voice-b', opts.voiceB);
+    const exitCode = await runPythonConversationCommand('plan', args, config);
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+conversationCmd
+  .command('generate')
+  .description('Generate 30-45s 9:16 Real Daily Conversation short video(s) with dual-voice TTS & Dialogue Cards')
+  .option('--id <convId>', 'Exact conversation pack ID')
+  .option('--words <words>', 'Comma-separated words for a custom conversation pack')
+  .option('--ids <vocabIds>', 'Comma-separated vocab IDs for a custom pack')
+  .option('--level <level>', 'Filter by CEFR level')
+  .option('--topic <topic>', 'Filter by topic')
+  .option('--file <file>', 'Filter by source JSON file')
+  .option('--journey <journey>', 'Filter by journey ID')
+  .option('--group-size <n>', 'Target words per conversation (3-5)')
+  .option('--limit <n>', 'Max videos to generate', '1')
+  .option('--offset <n>', 'Skip first N matching packs', '0')
+  .option('--provider <provider>', 'Clip provider: local-image | gemini-image | mock')
+  .option('--mock-flow', 'Use synthetic 9:16 clips (shorthand for --provider mock)', false)
+  .option('--mock-tts', 'Use synthetic tone audio instead of neural TTS', false)
+  .option('--no-ai-prompts', 'Disable Gemini Flash script generation and use deterministic template')
+  .option('--voice-a <voice>', 'Override Speaker A voice (Kokoro or Edge)')
+  .option('--voice-b <voice>', 'Override Speaker B voice (Kokoro or Edge)')
+  .option('--force', 'Re-generate all artifacts even if already completed', false)
+  .option('--encoder <encoder>', 'FFmpeg encoder: videotoolbox (default) | libx264')
+  .option('--max-consecutive-failures <n>', 'Abort batch after N consecutive failures', '3')
+  .option('--publish', 'Automatically upload & schedule ready conversation videos after generating', false)
+  .option('--platform <platforms>', 'Target publish platforms: all | youtube,facebook,tiktok', 'all')
+  .option('--visibility <mode>', 'Publish visibility: schedule | private | unlisted | public', 'schedule')
+  .option('--schedule-at <datetime>', 'Manual schedule time "YYYY-MM-DD HH:mm" in local timezone')
+  .option('--dry-run-publish', 'Preview publish payloads without opening browser', false)
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = [];
+    if (opts.id) args.push('--id', opts.id);
+    if (opts.words) args.push('--words', opts.words);
+    if (opts.ids) args.push('--ids', opts.ids);
+    if (opts.level) args.push('--level', parseLevel(opts.level)!);
+    if (opts.topic) args.push('--topic', opts.topic);
+    if (opts.file) args.push('--file', opts.file);
+    if (opts.journey) args.push('--journey', opts.journey);
+    if (opts.groupSize) args.push('--group-size', String(opts.groupSize));
+    if (opts.limit) args.push('--limit', String(opts.limit));
+    if (opts.offset) args.push('--offset', String(opts.offset));
+    if (opts.provider) args.push('--provider', parseVideoProvider(opts.provider));
+    if (opts.mockFlow) args.push('--mock-flow');
+    if (opts.mockTts) args.push('--mock-tts');
+    if (opts.aiPrompts === false) args.push('--no-ai-prompts');
+    if (opts.voiceA) args.push('--voice-a', opts.voiceA);
+    if (opts.voiceB) args.push('--voice-b', opts.voiceB);
+    if (opts.force) args.push('--force');
+    if (opts.encoder) args.push('--encoder', opts.encoder);
+    if (opts.maxConsecutiveFailures) {
+      args.push('--max-consecutive-failures', String(opts.maxConsecutiveFailures));
+    }
+
+    const exitCode = await runPythonConversationCommand('generate', args, config);
+
+    try {
+      const { summaryPath } = await updateSummaryFile(config);
+      console.log(`  ↳ Updated summary: ${summaryPath}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[warn] Failed to update summary file: ${msg}`);
+    }
+
+    let publishFailures = 0;
+    if (opts.publish && exitCode === 0) {
+      const platforms = parsePublishPlatforms(opts.platform);
+      const visibility = parseVisibility(opts.visibility);
+      const convRoot = getConversationsRootDir(config.outputDir);
+      const targetIds = opts.id
+        ? [opts.id]
+        : await listReadyToPublishJobIds(convRoot, platforms);
+
+      for (const convId of targetIds.slice(0, Number(opts.limit ?? 1))) {
+        try {
+          await runPublishJob(convId, config, {
+            platforms,
+            visibility,
+            scheduleAt: opts.scheduleAt,
+            dryRun: Boolean(opts.dryRunPublish),
+            force: Boolean(opts.force),
+            contentFormat: 'daily-conversation',
+          });
+        } catch (err) {
+          publishFailures++;
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(`[error] Failed publishing conversation ${convId}: ${msg}`);
+        }
+      }
+    }
+
+    if (exitCode !== 0 || publishFailures > 0) {
+      process.exitCode = 1;
+    }
+  });
+
+conversationCmd
+  .command('compose')
+  .description('Re-render Dialogue Card overlays / TTS and re-compose final.mp4 from existing clips')
+  .requiredOption('--id <convId>', 'Conversation pack ID')
+  .option('--mock-tts', 'Use mock TTS tone audio', false)
+  .option('--force-tts', 'Re-synthesize TTS tracks even if already present', false)
+  .option('--encoder <encoder>', 'FFmpeg encoder: videotoolbox (default) | libx264')
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = ['--id', opts.id];
+    if (opts.mockTts) args.push('--mock-tts');
+    if (opts.forceTts) args.push('--force-tts');
+    if (opts.encoder) args.push('--encoder', opts.encoder);
+
+    const exitCode = await runPythonConversationCommand('compose', args, config);
+    try {
+      const { summaryPath } = await updateSummaryFile(config);
+      console.log(`  ↳ Updated summary: ${summaryPath}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[warn] Failed to update summary file: ${msg}`);
+    }
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+conversationCmd
+  .command('publish')
+  .description('Upload and auto-schedule composed Daily Conversation videos to YouTube, Facebook Reels, and TikTok')
+  .option('--id <convId>', 'Exact conversation ID')
+  .option('--all-ready', 'Publish all composed conversation videos not yet published on target platform(s)', false)
+  .option('--limit <n>', 'Max videos to publish when using --all-ready')
+  .option('--platform <platforms>', 'Target platforms: all | youtube,facebook,tiktok (aliases: yt,fb,tt)', 'all')
+  .option('--visibility <mode>', 'Publish visibility: schedule | private | unlisted | public', 'schedule')
+  .option('--schedule-at <datetime>', 'Manual schedule time "YYYY-MM-DD HH:mm"')
+  .option('--dry-run', 'Preview schedule slot & metadata without launching browser', false)
+  .option('--force', 'Re-upload even if already marked published', false)
+  .action(async (opts) => {
+    const config = loadConfig();
+    const platforms = parsePublishPlatforms(opts.platform);
+    const convRoot = getConversationsRootDir(config.outputDir);
+    const targetIds: string[] = [];
+
+    if (opts.allReady) {
+      const ready = await listReadyToPublishJobIds(convRoot, platforms);
+      const limit = opts.limit ? Math.max(1, Number(opts.limit)) : undefined;
+      targetIds.push(...(limit ? ready.slice(0, limit) : ready));
+    } else if (opts.id) {
+      targetIds.push(opts.id);
+    }
+
+    if (targetIds.length === 0) {
+      console.error(
+        `No composed conversation videos found to publish for platform(s) [${platforms.join(', ')}]. Specify --id or --all-ready.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(`Publishing ${targetIds.length} Daily Conversation video(s) to [${platforms.join(', ')}]...`);
+    let failures = 0;
+    for (const convId of targetIds) {
+      try {
+        await runPublishJob(convId, config, {
+          platforms,
+          visibility: parseVisibility(opts.visibility),
+          scheduleAt: opts.scheduleAt,
+          dryRun: Boolean(opts.dryRun),
+          force: Boolean(opts.force),
+          contentFormat: 'daily-conversation',
+        });
+      } catch (err) {
+        failures++;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[error] Failed publishing conversation ${convId}: ${msg}`);
+      }
+    }
+
+    if (failures > 0) {
+      process.exitCode = 1;
+    }
   });
 
 program.parseAsync(process.argv).catch((err) => {
