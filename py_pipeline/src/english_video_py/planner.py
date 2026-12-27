@@ -16,8 +16,10 @@ from english_video_py.models import (
     ScenePlan,
     Storyboard,
     ThemePalette,
+    VisualStyleType,
     YouTubeMetadata,
 )
+from english_video_py.stickman.styles import resolve_visual_style
 
 THEME_PALETTES: dict[JourneyTheme, ThemePalette] = {
     "emerald": ThemePalette(
@@ -79,7 +81,8 @@ THEME_PALETTES: dict[JourneyTheme, ThemePalette] = {
 NO_TEXT_NO_SPEECH_DIRECTIVE = (
     "Vertical 9:16 framing, generous clean breathing room at the top 15% and bottom 30% for captions. "
     "Silent visual-only video, no audio, zero spoken dialogue, no lip-syncing, absolutely no on-screen text, "
-    "no subtitles, no logos, no watermarks. Photorealistic 35mm cinematic look, smooth stabilized camera motion."
+    "no speech bubbles, no subtitles, no logos, no watermarks. Modern 2D anime / slice-of-life animation style, "
+    "clean expressive linework, warm pastel cel-shading, smooth stabilized camera motion."
 )
 
 SAFETY_SUFFIX = (
@@ -107,32 +110,32 @@ class VisualArchetype:
 VISUAL_ARCHETYPES: tuple[VisualArchetype, ...] = (
     VisualArchetype(
         keywords=("work", "business", "career", "office", "corporate", "meeting", "job", "interview", "negotiating", "delegat", "leader"),
-        character_anchor="a relatable young professional in smart-casual attire in a sunlit modern glass office with warm wood accents and indoor plants",
-        environment="contemporary creative office and cozy café workspace during golden hour",
+        character_anchor="a cute expressive 2D anime young professional with clean natural face (no nose ring, no facial piercings) in a tailored beige blazer over a crisp white shirt inside a sunlit modern glass office with warm wood accents and indoor plants",
+        environment="sunlit contemporary 2D anime creative office and cozy café workspace during golden hour",
         ambient_audio="soft office ambience, distant coffee shop murmur, gentle keyboard taps",
     ),
     VisualArchetype(
         keywords=("time", "procrastin", "habit", "balance", "stress", "health", "confidence", "mind", "self"),
-        character_anchor="a thoughtful young adult in a clean minimalist home studio with warm afternoon window light, notebook, and ceramic mug",
-        environment="warm sunlit minimalist desk and peaceful balcony overlooking a leafy street",
+        character_anchor="a cute thoughtful 2D anime young adult with clean natural face (no nose ring, no facial piercings) in a cozy cream knit sweater inside a warm sunlit minimalist home studio with a notebook and ceramic mug",
+        environment="warm sunlit 2D anime minimalist desk and peaceful balcony overlooking a leafy street",
         ambient_audio="gentle clock tick, soft breeze outside window, calm lo-fi room tone",
     ),
     VisualArchetype(
         keywords=("nature", "eco", "net-zero", "climate", "environment", "universe", "colour"),
-        character_anchor="an expressive young explorer wearing an earth-tone jacket amidst crisp natural morning sunlight",
-        environment="lush green park, sunlit architectural greenhouse, and wide golden sky",
+        character_anchor="a cute expressive 2D anime young explorer with clean natural face (no nose ring, no facial piercings) wearing an olive earth-tone jacket over a cream tee amidst crisp golden morning sunlight",
+        environment="lush painterly 2D anime green park, sunlit botanical greenhouse, and wide golden sky",
         ambient_audio="soft morning birdsong, light wind rustling leaves",
     ),
     VisualArchetype(
         keywords=("ai", "it", "tech", "data", "digital", "social", "media", "future", "modern"),
-        character_anchor="a curious young tech designer in a sleek contemporary studio lit by warm desk lamp and soft blue twilight glow",
-        environment="modern design studio with subtle bokeh city lights through tall windows",
+        character_anchor="a cute curious 2D anime young tech designer with clean natural face (no nose ring, no facial piercings) wearing a soft slate-blue cardigan in a sleek contemporary studio lit by warm desk lamp and soft blue twilight glow",
+        environment="modern 2D anime design studio with warm twilight city bokeh lights through tall windows",
         ambient_audio="subtle ambient studio hum, gentle rain on glass",
     ),
     VisualArchetype(
         keywords=("art", "culture", "global", "travel", "study", "debate", "presentation", "communication", "selling", "advertising", "stock", "wealth", "crime"),
-        character_anchor="an articulate young adult in modern urban casual style walking through a vibrant sunlit city gallery and sunlit café terrace",
-        environment="cinematic sunlit urban street, modern library, and warm café terrace",
+        character_anchor="a cute warm 2D anime young adult with clean natural face (no nose ring, no facial piercings) wearing a camel trench coat over a cream sweater walking through a vibrant sunlit city gallery and cozy café terrace",
+        environment="painterly 2D anime sunlit urban street, modern library, and warm café terrace",
         ambient_audio="gentle city street ambience, soft café background murmur",
     ),
 )
@@ -174,9 +177,9 @@ def _sanitize_hashtag(text: str) -> str:
 
 def build_youtube_metadata(vocab: EnrichedVocabItem, playlist_prefix: str) -> YouTubeMetadata:
     display_word = _capitalize_word(vocab.word)
-    title = f"{display_word} nghĩa là gì? Từ vựng {vocab.level} trong 20s #shorts"
+    title = f'What does "{display_word}" mean? {vocab.level} English Vocabulary in 20s #shorts'
     if len(title) > 100:
-        title = f"{display_word} ({vocab.level}) - Học từ vựng 20s #shorts"[:100]
+        title = f"{display_word} ({vocab.level}) — 20s English Vocabulary #shorts"[:100]
 
     topic_tag = _sanitize_hashtag(vocab.topic)
     word_tag = _sanitize_hashtag(vocab.word)
@@ -350,12 +353,12 @@ def enhance_storyboard_with_gemini(
         client = genai.Client(api_key=api_key)
         system_instruction = "\n".join(
             [
-                "You are an award-winning vertical short-film director crafting 3 cohesive visual prompts for Google Flow (Veo 3.1 Fast, 9:16).",
-                "Turn even abstract B2/C1 English vocabulary into concrete, relatable, visually unmistakable human scenes.",
+                "You are an award-winning 2D anime / webtoon short-film director crafting 3 cohesive visual prompts for vertical 9:16 vocabulary videos.",
+                "Turn even abstract B2/C1 English vocabulary into concrete, relatable, visually unmistakable 2D animated human scenes (Studio Ghibli / modern webtoon aesthetic).",
                 "Rules:",
-                "1. Keep the EXACT same character appearance, outfit, lighting, and cohesive visual world across all 3 scenes.",
-                "2. Purely visual silent storytelling. NEVER mention sounds, audio, music, spoken dialogue, talking to camera, or on-screen text/subtitles/signs with words.",
-                "3. Keep each prompt concise (45-85 words), cinematic, photorealistic, and framed for 9:16 vertical mobile screens.",
+                "1. Keep the EXACT same cute 2D animated character appearance, hairstyle, outfit colors, lighting, and cohesive visual world across all 3 scenes. Character must have a clean natural face (no nose ring, no septum ring, no facial piercings).",
+                "2. Purely visual silent 2D animation storytelling. NEVER mention sounds, audio, music, spoken dialogue, talking to camera, speech bubbles, or on-screen text/subtitles/signs with words.",
+                "3. Keep each prompt concise (45-85 words), painterly 2D anime / cartoon style with warm cel-shading, and framed for 9:16 vertical mobile screens.",
                 '4. Return valid JSON matching: { "characterAnchor": string, "scene1Prompt": string, "scene2Prompt": string, "scene3Prompt": string }.',
             ]
         )
@@ -434,8 +437,16 @@ def create_storyboard(
     config: AppConfig,
     *,
     use_gemini: bool = True,
+    visual_style: VisualStyleType | None = None,
 ) -> Storyboard:
-    base = build_template_storyboard(vocab, config.youtube_playlist_prefix)
+    resolved_style = resolve_visual_style(
+        visual_style or config.stickman_style,
+        pipeline_format="vocab",
+        provider=config.video_provider,
+    )
+    base = build_template_storyboard(vocab, config.youtube_playlist_prefix).model_copy(
+        update={"visual_style": resolved_style}
+    )
     if not (use_gemini and config.gemini_api_key):
         return base
     return enhance_storyboard_with_gemini(

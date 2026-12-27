@@ -7,9 +7,19 @@ const MAX_CAPTION_LENGTH = 2200;
 const YOUTUBE_ONLY_HASHTAGS = new Set(['#shorts', '#short', '#youtube', '#youtubeshorts']);
 
 const PLATFORM_EXTRA_HASHTAGS: Record<SocialCaptionPlatform, string[]> = {
-  facebook: ['#reels', '#fbreels', '#hoctienganh', '#tuvungtienganh', '#learnenglish'],
-  tiktok: ['#learnontiktok', '#hoctienganh', '#tuvungtienganh', '#learnenglish', '#learnwithbi'],
+  facebook: ['#reels', '#fbreels', '#hoctienganh', '#learnenglish'],
+  tiktok: ['#learnontiktok', '#hoctienganh', '#learnenglish', '#learnwithbi'],
 };
+
+const NON_VOCAB_GENRE_TAGS = new Set([
+  '#funnyenglish',
+  '#englishcomedy',
+  '#lifephilosophy',
+  '#trietlycuocsong',
+  '#englishquotes',
+  '#worklifeenglish',
+  '#dailylifeenglish',
+]);
 
 function extractHashtags(text: string): string[] {
   const matches = text.match(/#[\p{L}\p{N}_]+/gu) ?? [];
@@ -50,10 +60,16 @@ function buildHashtagLine(metadata: YouTubeMetadata, platform: SocialCaptionPlat
     ordered.push(normalized);
   };
 
+  const descTags = extractHashtags(metadata.description);
+  const isNonVocabGenre = descTags.some((t) => NON_VOCAB_GENRE_TAGS.has(t));
+
   for (const tag of PLATFORM_EXTRA_HASHTAGS[platform]) {
     pushTag(tag);
   }
-  for (const tag of extractHashtags(metadata.description)) {
+  if (!isNonVocabGenre) {
+    pushTag('#tuvungtienganh');
+  }
+  for (const tag of descTags) {
     pushTag(tag);
   }
 

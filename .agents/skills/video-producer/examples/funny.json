@@ -1,0 +1,94 @@
+{
+  "genre": "funny",
+  "mode": "dialogue",
+  "level": "B1",
+  "slug": "quick-five-minute-sync",
+  "context": "A hilarious office moment when someone promises a 'quick 5-minute sync' that turns into an endless 1-hour meeting.",
+  "titleEn": "The Myth of the 'Quick 5-Minute Sync'",
+  "titleVi": "Huyền thoại cuộc họp 'nhanh 5 phút thôi'",
+  "hookTag": "OFFICE COMEDY",
+  "setting": "A vibrant sunlit modern office conference area with oversized iced coffees and dramatic Monday morning energy",
+  "characterAnchor": "Two expressive young coworkers: Chloe, a 26-year-old woman in a bold coral blazer with animated expressions, and Noah, a 28-year-old man in a light denim overshirt clutching a giant iced coffee in a bright office lounge",
+  "keyPhrases": [],
+  "beats": [
+    {
+      "beatIndex": 1,
+      "speakerId": "A",
+      "textEn": "Relax, Noah. This meeting is literally a quick five-minute sync.",
+      "textVi": "Bình tĩnh đi Noah. Cuộc họp này đúng nghĩa trao đổi nhanh 5 phút thôi.",
+      "sceneIndex": 1,
+      "emotion": "cheerful"
+    },
+    {
+      "beatIndex": 2,
+      "speakerId": "B",
+      "textEn": "Then why did you bring a giant coffee, snacks, and a phone charger?",
+      "textVi": "Thế sao cậu vác cả ly cà phê khổng lồ, đồ ăn vặt với dây sạc điện thoại vậy?",
+      "sceneIndex": 2,
+      "emotion": "suspicious"
+    },
+    {
+      "beatIndex": 3,
+      "speakerId": "A",
+      "textEn": "Just being prepared! We only have two tiny bullet points to cover.",
+      "textVi": "Chuẩn bị kỹ thôi mà! Mình chỉ có đúng hai gạch đầu dòng nhỏ xíu thôi.",
+      "sceneIndex": 2,
+      "emotion": "innocent"
+    },
+    {
+      "beatIndex": 4,
+      "speakerId": "B",
+      "textEn": "Last time, 'two tiny points' turned into a documentary about printers.",
+      "textVi": "Lần trước 'hai ý nhỏ' biến thành phim tài liệu dài tập về cái máy in đấy.",
+      "badgeText": "REALITY CHECK",
+      "sceneIndex": 3,
+      "emotion": "deadpan"
+    },
+    {
+      "beatIndex": 5,
+      "speakerId": "A",
+      "textEn": "Okay, tiny update... it's been fifty-five minutes and we're still on slide one.",
+      "textVi": "Ờ thì cập nhật nhẹ... đã 55 phút trôi qua và ta vẫn kẹt ở slide số 1.",
+      "badgeText": "PLOT TWIST",
+      "pauseBeforeSec": 0.48,
+      "sceneIndex": 3,
+      "emotion": "awkward"
+    },
+    {
+      "beatIndex": 6,
+      "speakerId": "B",
+      "textEn": "Next time, just put it in an email and let me live.",
+      "textVi": "Lần sau làm ơn gửi email giùm để tôi còn sống tiếp nha!",
+      "sceneIndex": 4,
+      "emotion": "dramatic"
+    }
+  ],
+  "scenes": [
+    {
+      "sceneIndex": 1,
+      "role": "setup",
+      "flowPrompt": "Vibrant candid comedy two-shot of Chloe in a coral blazer smiling overly cheerfully while Noah in a light denim overshirt looks deeply skeptical holding a huge iced coffee in a bright office."
+    },
+    {
+      "sceneIndex": 2,
+      "role": "escalation",
+      "flowPrompt": "Expressive high-contrast close-up of Noah in a light denim overshirt raising one eyebrow in comical disbelief while gesturing toward snacks on the table."
+    },
+    {
+      "sceneIndex": 3,
+      "role": "twist",
+      "flowPrompt": "Hilarious deadpan medium close-up of Chloe in a coral blazer glancing nervously at her watch while Noah stares blankly into the distance in dramatic exhaustion."
+    },
+    {
+      "sceneIndex": 4,
+      "role": "punchline",
+      "flowPrompt": "Playful high-contrast comedy two-shot of Noah dramatically throwing his hands up while Chloe bursts out laughing in the sunlit office lounge."
+    }
+  ],
+  "outroTitle": "TOO REAL?",
+  "outroBodyEn": "How long do YOUR '5-minute syncs' actually last?",
+  "outroBodyVi": "Cuộc họp '5 phút' ở công ty bạn thường kéo dài mấy tiếng?",
+  "outroTtsText": "",
+  "ctaText": "Tag đồng nghiệp chuyên kéo dài cuộc họp vào đây! 😂",
+  "hashtags": ["#officehumor", "#meetings"]
+}

@@ -142,7 +142,8 @@ describe('imagePromptBuilder, kenBurnsAnimator & config parsing', () => {
   });
 
   it('parses video provider aliases and rejects unknown providers', () => {
-    expect(parseVideoProvider(undefined)).toBe('local-image');
+    expect(parseVideoProvider(undefined)).toBe('stickman');
+    expect(parseVideoProvider('stick')).toBe('stickman');
     expect(parseVideoProvider('local')).toBe('local-image');
     expect(parseVideoProvider('flow')).toBe('google-flow');
     expect(parseVideoProvider('gemini-image')).toBe('gemini-image');

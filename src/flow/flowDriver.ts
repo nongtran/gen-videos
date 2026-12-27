@@ -418,9 +418,10 @@ export class GoogleFlowDriver implements VideoClipProvider {
 
   private async generateSingleScene(
     page: Page,
-    scene: ScenePlan,
+    scene: Pick<ScenePlan, 'flowPrompt'> & { sceneIndex: number; role?: string },
     clipPath: string,
     selectors: FlowSelectorConfig,
+    totalScenes = 3,
   ): Promise<ClipArtifact> {
     const maxAttempts = 2;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -434,7 +435,7 @@ export class GoogleFlowDriver implements VideoClipProvider {
       }
 
       const retryLabel = attempt > 1 ? ` (retry ${attempt}/${maxAttempts})` : '';
-      console.log(`[flow] Submitting Scene ${scene.sceneIndex}/3 (${scene.role})${retryLabel}...`);
+      console.log(`[flow] Submitting Scene ${scene.sceneIndex}/${totalScenes} (${scene.role ?? 'scene'})${retryLabel}...`);
       await promptField.locator.click();
       await page.keyboard.press('Meta+A');
       await page.keyboard.press('Backspace');
@@ -518,19 +519,20 @@ export class GoogleFlowDriver implements VideoClipProvider {
     throw new Error(`Unexpected exit generating Scene ${scene.sceneIndex}.`);
   }
 
-  async generateClips(
-    storyboard: Storyboard,
+  async generateClipsForPrompts(
+    scenes: Array<{ sceneIndex: number; flowPrompt: string; role?: string }>,
     jobDir: string,
-    existing?: [ClipArtifact, ClipArtifact, ClipArtifact],
+    existing?: ClipArtifact[],
     callbacks?: GenerateClipsCallbacks,
-  ): Promise<[ClipArtifact, ClipArtifact, ClipArtifact]> {
+  ): Promise<ClipArtifact[]> {
     const clipsDir = path.join(jobDir, 'clips');
     await fs.mkdir(clipsDir, { recursive: true });
 
-    const artifacts: Array<ClipArtifact | null> = [null, null, null];
+    const count = scenes.length;
+    const artifacts: Array<ClipArtifact | null> = Array.from({ length: count }, () => null);
     let pendingCount = 0;
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < count; i++) {
       const prev = existing?.[i];
       if (prev?.status === 'completed' && prev.filePath) {
         const check = await fileExistsAndValidVideo(prev.filePath);
@@ -543,7 +545,7 @@ export class GoogleFlowDriver implements VideoClipProvider {
     }
 
     if (pendingCount === 0) {
-      return artifacts as [ClipArtifact, ClipArtifact, ClipArtifact];
+      return artifacts as ClipArtifact[];
     }
 
     const selectors = await loadFlowSelectors(this.config.flowSelectorsPath);
@@ -560,16 +562,16 @@ export class GoogleFlowDriver implements VideoClipProvider {
       await this.ensureSilentVideoSetting(page, selectors);
       await this.configureFlowSettings(page, selectors);
 
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < count; i++) {
         if (artifacts[i]) continue;
 
-        const scene = storyboard.scenes[i]!;
+        const scene = scenes[i]!;
         const clipPath = path.join(clipsDir, `scene-${scene.sceneIndex}.mp4`);
-        const artifact = await this.generateSingleScene(page, scene, clipPath, selectors);
+        const artifact = await this.generateSingleScene(page, scene, clipPath, selectors, count);
         artifacts[i] = artifact;
         await callbacks?.onSceneCompleted?.(artifact);
 
-        if (i < 2 && this.config.flowSceneDelayMs > 0) {
+        if (i < count - 1 && this.config.flowSceneDelayMs > 0) {
           await page.waitForTimeout(this.config.flowSceneDelayMs);
         }
       }
@@ -579,6 +581,21 @@ export class GoogleFlowDriver implements VideoClipProvider {
       }
     }
 
-    return artifacts as [ClipArtifact, ClipArtifact, ClipArtifact];
+    return artifacts as ClipArtifact[];
+  }
+
+  async generateClips(
+    storyboard: Storyboard,
+    jobDir: string,
+    existing?: [ClipArtifact, ClipArtifact, ClipArtifact],
+    callbacks?: GenerateClipsCallbacks,
+  ): Promise<[ClipArtifact, ClipArtifact, ClipArtifact]> {
+    const res = await this.generateClipsForPrompts(
+      storyboard.scenes,
+      jobDir,
+      existing,
+      callbacks,
+    );
+    return res as [ClipArtifact, ClipArtifact, ClipArtifact];
   }
 }

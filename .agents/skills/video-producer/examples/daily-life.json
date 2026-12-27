@@ -1,0 +1,107 @@
+{
+  "genre": "daily-life",
+  "mode": "dialogue",
+  "level": "B1",
+  "slug": "weekend-coffee-catchup",
+  "context": "Running into an old friend at a neighborhood coffee shop on Saturday morning and making brunch plans.",
+  "titleEn": "Running Into a Friend at a Coffee Shop",
+  "titleVi": "Tình cờ gặp lại bạn cũ ở quán cà phê cuối tuần",
+  "setting": "A warm sunlit neighborhood coffee shop with wooden tables, ceramic mugs, and morning light through big windows",
+  "characterAnchor": "Two warm young friends: Maya, a 27-year-old woman in a soft cream knit sweater with a canvas tote, and Alex, a 29-year-old man in an olive overshirt over a white tee, chatting at a sunny neighborhood cafe",
+  "keyPhrases": [
+    {
+      "phrase": "treat myself",
+      "ipa": "/triːt maɪˈself/",
+      "meaningVi": "tự thưởng cho bản thân"
+    },
+    {
+      "phrase": "catch up",
+      "ipa": "/kætʃ ʌp/",
+      "meaningVi": "gặp gỡ hàn huyên, cập nhật chuyện nhau"
+    },
+    {
+      "phrase": "count me in",
+      "ipa": "/kaʊnt miː ɪn/",
+      "meaningVi": "cho mình tham gia với / chốt luôn"
+    }
+  ],
+  "beats": [
+    {
+      "beatIndex": 1,
+      "speakerId": "A",
+      "textEn": "Alex? No way! I didn't expect to bump into you here.",
+      "textVi": "Alex á? Thật không vậy! Mình không ngờ lại tình cờ gặp cậu ở đây luôn.",
+      "sceneIndex": 1,
+      "emotion": "surprised"
+    },
+    {
+      "beatIndex": 2,
+      "speakerId": "B",
+      "textEn": "Maya! This week was brutal, so I came to treat myself to an iced latte.",
+      "textVi": "Maya! Tuần này mệt rã rời nên mình ghé tự thưởng một ly latte đá.",
+      "highlightPhrase": "treat myself",
+      "sceneIndex": 1,
+      "emotion": "warm"
+    },
+    {
+      "beatIndex": 3,
+      "speakerId": "A",
+      "textEn": "Honestly, you look like you earned a slow Saturday morning.",
+      "textVi": "Thật luôn, trông cậu đúng kiểu xứng đáng có một sáng thứ Bảy thảnh thơi.",
+      "sceneIndex": 2,
+      "emotion": "friendly"
+    },
+    {
+      "beatIndex": 4,
+      "speakerId": "B",
+      "textEn": "Totally. Hey, are you free for brunch tomorrow so we can properly catch up?",
+      "textVi": "Chuẩn luôn. Này, mai cậu rảnh đi ăn brunch để tụi mình hàn huyên cho đã không?",
+      "highlightPhrase": "catch up",
+      "sceneIndex": 3,
+      "emotion": "enthusiastic"
+    },
+    {
+      "beatIndex": 5,
+      "speakerId": "A",
+      "textEn": "Count me in! Let's try that new bakery around ten.",
+      "textVi": "Chốt luôn! Thử tiệm bánh mới mở tầm 10 giờ nhé.",
+      "highlightPhrase": "count me in",
+      "sceneIndex": 4,
+      "emotion": "excited"
+    },
+    {
+      "beatIndex": 6,
+      "speakerId": "B",
+      "textEn": "Deal—first round of croissants is on me.",
+      "textVi": "Chốt kèo — đĩa bánh sừng bò đầu tiên để mình mời.",
+      "sceneIndex": 4,
+      "emotion": "warm"
+    }
+  ],
+  "scenes": [
+    {
+      "sceneIndex": 1,
+      "role": "establishing",
+      "flowPrompt": "Warm candid two-shot of Maya, a 27-year-old woman in a soft cream knit sweater, and Alex, a 29-year-old man in an olive overshirt holding an iced latte, smiling in pleasant surprise inside a sunlit neighborhood coffee shop."
+    },
+    {
+      "sceneIndex": 2,
+      "role": "speaker-a",
+      "flowPrompt": "Over-the-shoulder medium close-up focused on Maya in a soft cream knit sweater laughing warmly with a coffee cup at a sunlit wooden cafe table."
+    },
+    {
+      "sceneIndex": 3,
+      "role": "speaker-b",
+      "flowPrompt": "Reverse over-the-shoulder medium close-up focused on Alex in an olive overshirt leaning in cheerfully across the sunlit cafe table."
+    },
+    {
+      "sceneIndex": 4,
+      "role": "wrap-up",
+      "flowPrompt": "Warm golden morning two-shot of Maya in a cream knit sweater and Alex in an olive overshirt clinking coffee cups with relaxed weekend smiles in the cozy neighborhood cafe."
+    }
+  ],
+  "outroTitle": "3 cụm tiếng Anh đời sống cực tự nhiên",
+  "outroTtsText": "Quick takeaway: treat myself. ... catch up. ... count me in.",
+  "ctaText": "Lưu lại để dùng ngay cuối tuần này nhé!",
+  "hashtags": ["#coffeetalk", "#englishidioms"]
+}

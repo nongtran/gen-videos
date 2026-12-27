@@ -4,6 +4,7 @@ import html as html_mod
 import re
 
 from english_video_py.models import Storyboard
+from english_video_py.renderer.stickman_overlay_css import build_stickman_overlay_css
 
 
 def escape_html(text: str) -> str:
@@ -45,6 +46,9 @@ def highlight_word_in_sentence(sentence: str, word: str) -> str:
 
 def _wrap_page(body_html: str, storyboard: Storyboard) -> str:
     palette = storyboard.palette
+    surface_css = build_stickman_overlay_css(
+        storyboard.visual_style, accent_color=palette.accent
+    )
     return f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -272,6 +276,7 @@ def _wrap_page(body_html: str, storyboard: Storyboard) -> str:
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.16);
     }}
+    {surface_css}
   </style>
 </head>
 <body>

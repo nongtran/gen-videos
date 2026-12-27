@@ -35,10 +35,13 @@ class SceneImageGenerator(Protocol):
 
 
 class PersistentMfluxGenerator:
-    """In-process Apple Silicon MLX image generator (mflux ZImage / Flux1).
+    """In-process Apple Silicon MLX image generator (mflux ZImage / Flux1 + optional Flux1Kontext).
 
-    Loads model weights ONCE per process and reuses them across all 3 scenes
+    Loads model weights ONCE per process and reuses them across all scenes
     and across all videos in a batch, clearing MLX Metal cache between calls.
+    When `reference_image_path` is provided and `local_ref_image_mode` is 'auto' or 'kontext',
+    uses local Flux1Kontext for identity-preserving scene editing and gracefully falls back to
+    the base text-to-image model if Kontext weights are unavailable.
     """
 
     provider_name = "local-image"
@@ -47,8 +50,26 @@ class PersistentMfluxGenerator:
         self._config = config
         self._model = None
         self._model_key: tuple[str, int] | None = None
+        self._kontext_model = None
+        self._kontext_unavailable = False
+
+    def _release_base_model(self) -> None:
+        if self._model is not None:
+            import mlx.core as mx
+
+            self._model = None
+            self._model_key = None
+            mx.clear_cache()
+
+    def _release_kontext_model(self) -> None:
+        if self._kontext_model is not None:
+            import mlx.core as mx
+
+            self._kontext_model = None
+            mx.clear_cache()
 
     def _ensure_model(self) -> tuple[object, float]:
+        self._release_kontext_model()
         key = (self._config.local_image_model, self._config.local_image_quantize)
         if self._model is not None and self._model_key == key:
             return self._model, 0.0
@@ -79,6 +100,34 @@ class PersistentMfluxGenerator:
         )
         return self._model, load_sec
 
+    def _ensure_kontext_model(self) -> tuple[object | None, float]:
+        if self._kontext_unavailable:
+            return None, 0.0
+        if self._kontext_model is not None:
+            return self._kontext_model, 0.0
+
+        self._release_base_model()
+        t0 = time.perf_counter()
+        try:
+            from mflux.models.flux.variants.kontext.flux_kontext import Flux1Kontext
+
+            self._kontext_model = Flux1Kontext(
+                quantize=self._config.local_image_quantize,
+            )
+            load_sec = time.perf_counter() - t0
+            print(
+                f"  [mflux-kontext] Loaded Flux1Kontext "
+                f"(q{self._config.local_image_quantize}) in {load_sec:.2f}s"
+            )
+            return self._kontext_model, load_sec
+        except Exception as err:
+            self._kontext_unavailable = True
+            print(
+                f"  [mflux-kontext] Unavailable ({err}); falling back to "
+                f"{self._config.local_image_model} text-to-image."
+            )
+            return None, 0.0
+
     def generate_image(
         self,
         *,
@@ -90,6 +139,55 @@ class PersistentMfluxGenerator:
         import mlx.core as mx
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
+        use_kontext = (
+            reference_image_path is not None
+            and reference_image_path.exists()
+            and self._config.local_ref_image_mode in ("auto", "kontext")
+            and not self._kontext_unavailable
+        )
+
+        if use_kontext and reference_image_path is not None:
+            kontext, load_sec = self._ensure_kontext_model()
+            if kontext is not None:
+                kontext_prompt = (
+                    "REFERENCE IDENTITY & STICKMAN/2D ART-STYLE LOCK: Keep the EXACT same character design and art style from the reference image "
+                    "(identical white round stickman head or 2D face, uniform dark stick limbs, exact proportions, linework, and room/environment palette). "
+                    "Do NOT convert stick figures into photorealistic humans, keep strictly the exact number of characters (no extra people), and zero text/speech bubbles. "
+                    + prompt
+                )
+                t0 = time.perf_counter()
+                try:
+                    generated = kontext.generate_image(  # type: ignore[attr-defined]
+                        seed=seed,
+                        prompt=kontext_prompt,
+                        width=self._config.local_ref_image_width,
+                        height=self._config.local_ref_image_height,
+                        guidance=self._config.local_ref_image_guidance,
+                        image_path=reference_image_path,
+                        num_inference_steps=self._config.local_ref_image_steps,
+                    )
+                    generated.save(path=output_path, export_json_metadata=False)
+                    inference_sec = time.perf_counter() - t0
+                    mx.clear_cache()
+
+                    if output_path.exists() and output_path.stat().st_size >= 4096:
+                        return GeneratedImageResult(
+                            image_path=output_path,
+                            width=self._config.local_ref_image_width,
+                            height=self._config.local_ref_image_height,
+                            seed=seed,
+                            model=f"mflux-kontext:q{self._config.local_image_quantize}",
+                            model_load_sec=load_sec,
+                            inference_sec=inference_sec,
+                        )
+                except Exception as err:
+                    self._kontext_unavailable = True
+                    self._release_kontext_model()
+                    print(
+                        f"  [mflux-kontext] Inference failed ({err}); falling back to "
+                        f"{self._config.local_image_model}."
+                    )
+
         model, load_sec = self._ensure_model()
 
         t0 = time.perf_counter()
@@ -120,13 +218,35 @@ class PersistentMfluxGenerator:
         )
 
 
+def _is_cloud_capacity_or_quota_error(err: Exception) -> bool:
+    msg = str(err).upper()
+    return any(
+        token in msg
+        for token in (
+            "503",
+            "429",
+            "UNAVAILABLE",
+            "RESOURCE_EXHAUSTED",
+            "NO CAPACITY",
+            "QUOTA",
+            "RATE LIMIT",
+        )
+    )
+
+
 class GeminiApiImageGenerator:
-    """Cloud image generator via google-genai SDK."""
+    """Cloud image generator via google-genai SDK with automatic local mflux fallback on 429/503."""
 
     provider_name = "gemini-image"
 
-    def __init__(self, config: AppConfig) -> None:
+    def __init__(
+        self,
+        config: AppConfig,
+        local_fallback: PersistentMfluxGenerator | None = None,
+    ) -> None:
         self._config = config
+        self._local_fallback = local_fallback
+        self._cloud_exhausted = False
 
     def generate_image(
         self,
@@ -136,7 +256,24 @@ class GeminiApiImageGenerator:
         seed: int,
         reference_image_path: Path | None = None,
     ) -> GeneratedImageResult:
+        if self._cloud_exhausted and self._local_fallback is not None:
+            return self._local_fallback.generate_image(
+                prompt=prompt,
+                output_path=output_path,
+                seed=seed,
+                reference_image_path=reference_image_path,
+            )
+
         if not self._config.gemini_api_key:
+            if self._local_fallback is not None:
+                print("  [gemini-image] GEMINI_API_KEY missing; falling back to local mflux generator.")
+                self._cloud_exhausted = True
+                return self._local_fallback.generate_image(
+                    prompt=prompt,
+                    output_path=output_path,
+                    seed=seed,
+                    reference_image_path=reference_image_path,
+                )
             raise RuntimeError("GEMINI_API_KEY is required when using --provider gemini-image.")
 
         from google import genai
@@ -155,17 +292,37 @@ class GeminiApiImageGenerator:
                 )
             )
             parts.append(
-                "Keep the exact same person, clothing, lighting palette, and cinematic photographic style "
-                "as the reference image above. " + prompt
+                "REFERENCE IMAGE IDENTITY & STICKMAN/2D ART-STYLE LOCK: Keep the EXACT same minimalist stickman or 2D illustrated character(s) and art style from the reference image above "
+                "(identical head shape, eyes, linework, proportions, and environment palette). "
+                "Do NOT switch to photorealism, do NOT swap cast members, and do NOT add extra people. "
+                "Generate the next scene strictly in 9:16 vertical portrait framing with zero text or speech bubbles: " + prompt
             )
         else:
             parts.append(prompt)
 
-        response = client.models.generate_content(
-            model=self._config.gemini_image_model,
-            contents=parts,
-            config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
-        )
+        try:
+            response = client.models.generate_content(
+                model=self._config.gemini_image_model,
+                contents=parts,
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio="9:16"),
+                ),
+            )
+        except Exception as err:
+            if self._local_fallback is not None and _is_cloud_capacity_or_quota_error(err):
+                self._cloud_exhausted = True
+                print(
+                    f"  [gemini-image] Cloud image server unavailable/quota exhausted; "
+                    f"automatically falling back to local mflux generator."
+                )
+                return self._local_fallback.generate_image(
+                    prompt=prompt,
+                    output_path=output_path,
+                    seed=seed,
+                    reference_image_path=reference_image_path,
+                )
+            raise
 
         image_bytes: bytes | None = None
         for cand in response.candidates or []:
@@ -227,8 +384,11 @@ def generate_mock_clip(output_path: Path, scene_index: int, duration_sec: float 
 
 
 def check_local_environment() -> dict[str, object]:
+    from english_video_py.config import PROJECT_ROOT
+
     ffmpeg_path = shutil.which("ffmpeg")
     ffprobe_path = shutil.which("ffprobe")
+    node_path = shutil.which("node")
     mflux_ok = False
     mflux_err: str | None = None
     try:
@@ -244,10 +404,25 @@ def check_local_environment() -> dict[str, object]:
     except Exception:
         kokoro_ok = False
 
+    stickman_canvas_ok = False
+    if node_path:
+        try:
+            res = subprocess.run(
+                [node_path, "-e", "import('@napi-rs/canvas').then(() => process.exit(0)).catch(() => process.exit(1))"],
+                cwd=str(PROJECT_ROOT),
+                capture_output=True,
+                timeout=5,
+            )
+            stickman_canvas_ok = res.returncode == 0
+        except Exception:
+            stickman_canvas_ok = False
+
     return {
-        "ok": bool(ffmpeg_path and ffprobe_path and mflux_ok),
+        "ok": bool(ffmpeg_path and ffprobe_path and (stickman_canvas_ok or mflux_ok)),
         "ffmpeg": ffmpeg_path,
         "ffprobe": ffprobe_path,
+        "node": node_path,
+        "stickmanCanvas": stickman_canvas_ok,
         "mfluxInProcess": mflux_ok,
         "mfluxError": mflux_err,
         "kokoroOnnx": kokoro_ok,

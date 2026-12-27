@@ -153,7 +153,7 @@ def test_dialogue_overlay_rendering_and_multiword_highlight():
 
     header_html = render_conversation_header_html(sb)
     assert "Daily Conversation" in header_html
-    assert sb.title_vi in header_html
+    assert sb.title_en in header_html
 
     vocab_turn = next(t for t in sb.turns if t.vocab_id_used is not None)
     turn_html = render_conversation_turn_html(sb, vocab_turn, heard_vocab_ids=set())

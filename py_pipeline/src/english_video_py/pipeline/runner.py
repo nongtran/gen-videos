@@ -25,6 +25,7 @@ from english_video_py.media.ken_burns import (
     select_motion_preset_for_scene,
 )
 from english_video_py.media.prompt_builder import (
+    build_b2_person_free_plate_prompt,
     build_still_image_prompt,
     compute_base_seed,
 )
@@ -36,9 +37,11 @@ from english_video_py.models import (
     JobState,
     RenderedOverlays,
     StageTelemetry,
+    StickmanBgMode,
     Storyboard,
     TtsArtifact,
     VideoEncoderType,
+    VisualStyleType,
 )
 from english_video_py.pipeline.state_store import (
     create_initial_job_state,
@@ -49,12 +52,17 @@ from english_video_py.pipeline.state_store import (
 )
 from english_video_py.planner import create_storyboard, save_storyboard_artifacts
 from english_video_py.renderer.overlay_renderer import PersistentOverlayRenderer
+from english_video_py.stickman.bridge import render_vocab_stickman_clips
+from english_video_py.stickman.contact_sheet import generate_preview_contact_sheet
+from english_video_py.stickman.styles import resolve_visual_style
 from english_video_py.tts.tts_generator import PersistentTtsEngine, TtsGeneratorOptions
 
 
 @dataclass
 class GenerateJobOptions:
     video_provider: ClipProviderType | None = None
+    visual_style: VisualStyleType | None = None
+    stickman_bg_mode: StickmanBgMode | None = None
     mock_flow: bool = False
     mock_tts: bool = False
     use_gemini_prompts: bool = True
@@ -99,12 +107,14 @@ class PipelineSession:
         self.overlay_renderer.close()
 
     def _get_image_generator(self, provider: ClipProviderType) -> SceneImageGenerator:
-        if provider == "gemini-image":
-            if self._gemini_img_gen is None:
-                self._gemini_img_gen = GeminiApiImageGenerator(self.config)
-            return self._gemini_img_gen
         if self._mflux_gen is None:
             self._mflux_gen = PersistentMfluxGenerator(self.config)
+        if provider == "gemini-image":
+            if self._gemini_img_gen is None:
+                self._gemini_img_gen = GeminiApiImageGenerator(
+                    self.config, local_fallback=self._mflux_gen
+                )
+            return self._gemini_img_gen
         return self._mflux_gen
 
     def plan_single_vocab(
@@ -112,12 +122,18 @@ class PipelineSession:
         vocab: EnrichedVocabItem,
         *,
         use_gemini_prompts: bool = True,
+        visual_style: VisualStyleType | None = None,
     ) -> tuple[Storyboard, Path, JobState]:
         job_dir = get_job_dir(self.config.output_dir, vocab.id)
         existing = load_job_state(job_dir)
         state = existing or create_initial_job_state(vocab.id, vocab.word)
 
-        storyboard = create_storyboard(vocab, self.config, use_gemini=use_gemini_prompts)
+        storyboard = create_storyboard(
+            vocab,
+            self.config,
+            use_gemini=use_gemini_prompts,
+            visual_style=visual_style,
+        )
         sb_path, _, meta_path = save_storyboard_artifacts(storyboard, job_dir)
         state.storyboard_path = str(sb_path)
         state.metadata_path = str(meta_path)
@@ -172,9 +188,22 @@ class PipelineSession:
         storyboard_file = job_dir / "storyboard.json"
         if not opts.force and storyboard_file.exists():
             storyboard = Storyboard.model_validate_json(storyboard_file.read_text(encoding="utf-8"))
+            if opts.visual_style and opts.visual_style != "auto" and storyboard.visual_style != opts.visual_style:
+                storyboard = storyboard.model_copy(update={"visual_style": opts.visual_style})
+                save_storyboard_artifacts(storyboard, job_dir)
+            elif storyboard.visual_style == "auto":
+                resolved_st = resolve_visual_style(
+                    self.config.stickman_style,
+                    pipeline_format="vocab",
+                    provider=provider,
+                )
+                storyboard = storyboard.model_copy(update={"visual_style": resolved_st})
+                save_storyboard_artifacts(storyboard, job_dir)
         else:
             storyboard, job_dir, state = self.plan_single_vocab(
-                vocab, use_gemini_prompts=opts.use_gemini_prompts
+                vocab,
+                use_gemini_prompts=opts.use_gemini_prompts,
+                visual_style=opts.visual_style,
             )
         telemetry.plan_sec = time.perf_counter() - plan_t0
 
@@ -225,13 +254,57 @@ class PipelineSession:
                 ov_future: Future[tuple[RenderedOverlays, float]] | None = None
                 kb_futures: list[tuple[int, Future[tuple[ClipArtifact, float]]]] = []
 
-                if parallel:
+                if provider == "stickman":
+                    # Run TTS first so exact 30fps RMS envelopes drive stickman mouth lip-sync
+                    tts_artifacts, tts_load_sec, tts_sec = _run_tts()
+                    telemetry.tts_model_load_sec = tts_load_sec
+                    telemetry.tts_sec = tts_sec
+                    state.tts = tts_artifacts
+                    save_job_state(job_dir, state)
+
+                    if parallel:
+                        ov_future = pool.submit(_run_overlays)
+
+                    resolved_style = resolve_visual_style(
+                        opts.visual_style or storyboard.visual_style,
+                        pipeline_format="vocab",
+                        provider="stickman",
+                    )
+                    bg_mode = opts.stickman_bg_mode or self.config.stickman_bg_mode
+                    bg_plates: dict[int, Path] = {}
+                    if bg_mode == "ai-plate" and resolved_style == "b2-colorful":
+                        img_gen = self._get_image_generator("local-image")
+                        for i, scene in enumerate(storyboard.scenes):
+                            plate_path = images_dir / f"plate-{scene.scene_index}.png"
+                            if not _is_valid_image(plate_path) or opts.force:
+                                img_gen.generate_image(
+                                    prompt=build_b2_person_free_plate_prompt(storyboard.topic, scene.role),
+                                    output_path=plate_path,
+                                    seed=base_seed + 100 + i,
+                                )
+                            bg_plates[scene.scene_index] = plate_path
+
+                    t_sm = time.perf_counter()
+                    print(f"  [stickman] Rendering 3 animated 9:16 scenes (style={resolved_style})...")
+                    clips = render_vocab_stickman_clips(
+                        storyboard=storyboard,
+                        tts_artifacts=tts_artifacts,
+                        job_dir=job_dir,
+                        config=self.config,
+                        visual_style=resolved_style,
+                        encoder=encoder,
+                        bg_plates=bg_plates or None,
+                    )
+                    telemetry.ken_burns_sec = [round((time.perf_counter() - t_sm) / 3.0, 4)] * 3
+                elif parallel:
                     # Overlap CPU TTS + Overlay rendering with Apple Silicon GPU MLX image generation
                     tts_future = pool.submit(_run_tts)
                     ov_future = pool.submit(_run_overlays)
 
-                # Stage 2: Generate clips/images
-                if provider == "mock":
+                # Stage 2: Generate clips/images (non-stickman providers)
+                if provider == "stickman":
+                    pass
+                elif provider == "mock":
                     for i, scene in enumerate(storyboard.scenes):
                         clip_path = clips_dir / f"scene-{scene.scene_index}.mp4"
                         t0 = time.perf_counter()
@@ -365,15 +438,16 @@ class PipelineSession:
                 state.clips = clips
                 save_job_state(job_dir, state)
 
-                # Collect or run TTS
-                if tts_future is not None:
-                    tts_artifacts, tts_load_sec, tts_sec = tts_future.result()
-                else:
-                    tts_artifacts, tts_load_sec, tts_sec = _run_tts()
-                telemetry.tts_model_load_sec = tts_load_sec
-                telemetry.tts_sec = tts_sec
-                state.tts = tts_artifacts
-                save_job_state(job_dir, state)
+                # Collect or run TTS (skip if already computed for stickman)
+                if provider != "stickman":
+                    if tts_future is not None:
+                        tts_artifacts, tts_load_sec, tts_sec = tts_future.result()
+                    else:
+                        tts_artifacts, tts_load_sec, tts_sec = _run_tts()
+                    telemetry.tts_model_load_sec = tts_load_sec
+                    telemetry.tts_sec = tts_sec
+                    state.tts = tts_artifacts
+                    save_job_state(job_dir, state)
 
                 # Collect or run Overlays
                 if ov_future is not None:
@@ -387,7 +461,7 @@ class PipelineSession:
             # Stage 5: Final FFmpeg Compose
             comp_t0 = time.perf_counter()
             final_video_path = job_dir / "final.mp4"
-            if compose_mode == "single-pass" and provider != "mock" and len(image_paths) == 3:
+            if compose_mode == "single-pass" and provider not in ("mock", "stickman") and len(image_paths) == 3:
                 composed = compose_short_video_single_pass(
                     storyboard=storyboard,
                     image_paths=image_paths,
@@ -410,6 +484,11 @@ class PipelineSession:
 
             state.final_video_path = str(composed.output_path)
             state.final_duration_sec = composed.duration_sec
+            try:
+                sheet = generate_preview_contact_sheet(composed.output_path, job_dir / "preview-sheet.png")
+                state.preview_sheet_path = str(sheet)
+            except Exception as sheet_err:
+                print(f"  [warn] Contact sheet generation skipped: {sheet_err}")
             state.status = "composed"
             save_job_state(job_dir, state)
 

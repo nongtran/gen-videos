@@ -4,6 +4,7 @@ import re
 
 from english_video_py.models import ConversationStoryboard, ConversationTurn
 from english_video_py.renderer.overlay_templates import escape_html
+from english_video_py.renderer.stickman_overlay_css import build_stickman_overlay_css
 
 
 def _expand_word_variants(word: str) -> set[str]:
@@ -44,6 +45,9 @@ def highlight_words_in_sentence(sentence: str, words: list[str]) -> str:
 def _wrap_conversation_page(body_html: str, storyboard: ConversationStoryboard) -> str:
     palette = storyboard.palette
     sp_a, sp_b = storyboard.speakers[0], storyboard.speakers[1]
+    surface_css = build_stickman_overlay_css(
+        storyboard.visual_style, accent_color=palette.accent
+    )
     return f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -375,6 +379,7 @@ def _wrap_conversation_page(body_html: str, storyboard: ConversationStoryboard) 
       font-weight: 700;
       color: {palette.accent};
     }}
+    {surface_css}
   </style>
 </head>
 <body>
@@ -392,7 +397,7 @@ def render_conversation_header_html(storyboard: ConversationStoryboard) -> str:
         <div class="level-pill">{escape_html(storyboard.level)}</div>
         <div class="topic-pill">{escape_html(storyboard.emoji)} Daily Conversation • {escape_html(storyboard.topic)}</div>
       </div>
-      <div class="hook-title">💬 {escape_html(storyboard.title_vi)}</div>
+      <div class="hook-title">💬 {escape_html(storyboard.title_en)}</div>
     </div>
     """
     return _wrap_conversation_page(body, storyboard)

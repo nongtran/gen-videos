@@ -8,6 +8,7 @@ import {
   createInitialJobState,
   getConversationsRootDir,
   getJobDir,
+  getProducedRootDir,
   saveJobState,
 } from '../src/pipeline/stateStore.js';
 import { ScheduleLedgerStore } from '../src/publisher/scheduleLedger.js';
@@ -212,6 +213,18 @@ describe('summaryReport', () => {
         { vocabId: 'v-b1', word: 'revenue', level: 'B1', meaningVi: 'doanh thu' },
       ],
       conversations: {
+        byLevel: [],
+        totalCreated: 0,
+        totalPublished: 0,
+        totalPublishedFacebook: 0,
+        totalPublishedTikTok: 0,
+        totalReadyToPublish: 0,
+        totalIncomplete: 0,
+        publishedVideos: [],
+        readyToPublishVideos: [],
+      },
+      produced: {
+        byGenre: [],
         totalCreated: 0,
         totalPublished: 0,
         totalPublishedFacebook: 0,
@@ -287,10 +300,94 @@ describe('summaryReport', () => {
       expect(summary.conversations.totalReadyToPublish).toBe(1);
       expect(summary.conversations.totalPublished).toBe(1);
 
+      const b2Row = summary.conversations.byLevel.find((r) => r.level === 'B2');
+      expect(b2Row).toMatchObject({ created: 1, published: 0, readyToPublish: 1, incomplete: 0 });
+      const unknownRow = summary.conversations.byLevel.find((r) => r.level === 'Khác');
+      expect(unknownRow).toMatchObject({ created: 1, published: 1 });
+      expect(summary.conversations.byLevel.map((r) => r.level)).toEqual(['B2', 'Khác']);
+
       const md = formatSummaryMarkdown(summary);
+      expect(md).toContain('## Tổng quan video hội thoại (Conversation)');
+      expect(md.indexOf('## Tổng quan video hội thoại (Conversation)')).toBeLessThan(
+        md.indexOf('## Video từ vựng (Vocab) theo trình độ (CEFR)'),
+      );
+      expect(md).toContain('## Video hội thoại (Conversation) theo trình độ (CEFR)');
+      expect(md.indexOf('## Video hội thoại (Conversation) theo trình độ (CEFR)')).toBeLessThan(
+        md.indexOf('## Daily Conversation Videos'),
+      );
+      expect(md).toContain('| B2 | 1 | 0 | 0 | 0 | 1 | 0 |');
       expect(md).toContain('## Daily Conversation Videos');
       expect(md).toContain('Đặt ranh giới nơi công sở');
       expect(md).toContain('https://youtube.com/shorts/convPub2');
+    } finally {
+      await fs.rm(rootOut, { recursive: true, force: true });
+    }
+  });
+
+  it('separates Producer (context-driven) metrics by genre from Vocab & Conversation totals', async () => {
+    const rootOut = await fs.mkdtemp(path.join(os.tmpdir(), 'english-video-prod-summary-'));
+    try {
+      const vocabItems = [makeVocab('v-1-empathy', 'empathy', 'B2', 'sự đồng cảm')];
+      const prodRoot = getProducedRootDir(rootOut);
+
+      // Composed funny video ready to publish
+      const funnyDir = getJobDir(prodRoot, 'prod-funny-sync-111111');
+      await fs.mkdir(funnyDir, { recursive: true });
+      const funnyFinal = path.join(funnyDir, 'final.mp4');
+      await fs.writeFile(funnyFinal, 'mp4');
+      const funnyState = createInitialJobState('prod-funny-sync-111111', 'Quick 5-Minute Sync');
+      funnyState.producedId = 'prod-funny-sync-111111';
+      funnyState.format = 'produced';
+      funnyState.genre = 'funny';
+      funnyState.narrativeMode = 'dialogue';
+      funnyState.title = 'Quick 5-Minute Sync';
+      funnyState.level = 'B1';
+      funnyState.status = 'composed';
+      funnyState.finalVideoPath = funnyFinal;
+      funnyState.finalDurationSec = 31.2;
+      await saveJobState(funnyDir, funnyState);
+
+      // Published philosophy video in shared ledger at 16:00
+      const ledger = new ScheduleLedgerStore(rootOut, 'Asia/Ho_Chi_Minh', ['16:00']);
+      await ledger.recordPublishedSlot(
+        'prod-philosophy-quiet-222222',
+        'Quiet Growth Beats Loud Validation',
+        {
+          scheduledAtIso: '2027-01-06T09:00:00.000Z',
+          localDate: '2027-01-06',
+          localTime: '16:00',
+          studioDateDisplay: 'Jan 6, 2027',
+          timezone: 'Asia/Ho_Chi_Minh',
+        },
+        'https://youtube.com/shorts/prodPhil1',
+        'produced',
+      );
+
+      const summary = await buildPipelineSummary({
+        outputDir: rootOut,
+        vocabItems,
+        timezone: 'Asia/Ho_Chi_Minh',
+        dailyTimes: ['19:00'],
+      });
+
+      // Must NOT leak into vocab or conversation counts
+      expect(summary.totalCreated).toBe(0);
+      expect(summary.totalPublished).toBe(0);
+      expect(summary.conversations.totalCreated).toBe(0);
+
+      // Must populate produced genre breakdown cleanly
+      expect(summary.produced.totalCreated).toBe(2);
+      expect(summary.produced.totalReadyToPublish).toBe(1);
+      expect(summary.produced.totalPublished).toBe(1);
+      expect(summary.produced.byGenre.map((r) => r.genre)).toEqual(['funny', 'philosophy']);
+
+      const md = formatSummaryMarkdown(summary);
+      expect(md).toContain('## Video Producer theo thể loại (Context-Driven)');
+      expect(md).toContain('| `funny` | 1 | 0 | 0 | 0 | 1 | 0 |');
+      expect(md).toContain('| `philosophy` | 1 | 1 | 0 | 0 | 0 | 0 |');
+      expect(md).toContain('## Video Producer (Context-Driven)');
+      expect(md).toContain('Quick 5-Minute Sync');
+      expect(md).toContain('https://youtube.com/shorts/prodPhil1');
     } finally {
       await fs.rm(rootOut, { recursive: true, force: true });
     }

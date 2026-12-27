@@ -1,12 +1,15 @@
 #!/usr/bin/env node
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Command } from 'commander';
 import {
   loadConfig,
   parsePublishPlatforms,
+  parseStickmanBgMode,
   parseTtsProvider,
   parseTtsSpeed,
   parseVideoProvider,
+  parseVisualStyle,
 } from './config.js';
 import { CEFRLevelSchema, type CEFRLevel } from './types/vocab.js';
 import type { PublishVisibility } from './types/pipeline.js';
@@ -22,6 +25,7 @@ import {
   planSingleVocab,
   runComposeOnlyJob,
   runGenerateJob,
+  runProducedFlowClipsJob,
   runPublishJob,
 } from './pipeline/runner.js';
 import {
@@ -29,9 +33,15 @@ import {
   runPythonCompose,
   runPythonConversationCommand,
   runPythonGenerateBatch,
+  runPythonProduceCommand,
   shouldUsePythonEngine,
 } from './pipeline/pythonBridge.js';
-import { getConversationsRootDir, listReadyToPublishJobIds } from './pipeline/stateStore.js';
+import {
+  getConversationsRootDir,
+  getProducedRootDir,
+  listReadyToPublishJobIds,
+  loadJobState,
+} from './pipeline/stateStore.js';
 import { updateSummaryFile } from './pipeline/summaryReport.js';
 
 function parseLevel(val?: string): CEFRLevel | undefined {
@@ -226,7 +236,10 @@ program
   .option('--file <file>', 'Filter by source JSON file')
   .option('--limit <n>', 'Max videos to generate', '1')
   .option('--offset <n>', 'Skip first N matching items', '0')
-  .option('--provider <provider>', 'Clip provider: local-image | gemini-image | flow | mock (defaults to VIDEO_PROVIDER in .env)')
+  .option('--provider <provider>', 'Clip provider: stickman | local-image | gemini-image | flow | mock (defaults to VIDEO_PROVIDER in .env)')
+  .option('--style <style>', 'Visual style: auto | b1-minimal | b2-colorful | b9-whiteboard | b10-slice-of-life | a1-classic | a4-cozy | photo')
+  .option('--bg-mode <mode>', 'Stickman scenic background mode: procedural | ai-plate')
+  .option('--no-sfx', 'Disable stickman CC0 Foley SFX cues')
   .option('--mock-flow', 'Use local FFmpeg synthetic 9:16 clips (shorthand for --provider mock)', false)
   .option('--mock-tts', 'Use synthetic tone audio instead of live Edge TTS (offline testing)', false)
   .option('--no-ai-prompts', 'Disable Gemini Flash enhancement and use deterministic templates')
@@ -272,6 +285,9 @@ program
         vocabIds: selected.map((v) => v.id),
         config,
         provider: effectiveProvider,
+        visualStyle: opts.style ? parseVisualStyle(opts.style) : undefined,
+        bgMode: opts.bgMode ? parseStickmanBgMode(opts.bgMode) : undefined,
+        noSfx: opts.sfx === false,
         mockFlow: Boolean(opts.mockFlow),
         mockTts: Boolean(opts.mockTts),
         useGeminiPrompts: opts.aiPrompts,
@@ -519,6 +535,11 @@ program
       console.log(`  - Hội thoại đã publish YT:  ${data.conversations.totalPublished}`);
       console.log(`  - Hội thoại chờ publish YT: ${data.conversations.totalReadyToPublish}`);
     }
+    if (data.produced.totalCreated > 0) {
+      console.log(`  - Producer đã tạo:          ${data.produced.totalCreated}`);
+      console.log(`  - Producer đã publish YT:   ${data.produced.totalPublished}`);
+      console.log(`  - Producer chờ publish YT:  ${data.produced.totalReadyToPublish}`);
+    }
   });
 
 const conversationCmd = program
@@ -565,6 +586,7 @@ conversationCmd
   .option('--no-ai-prompts', 'Disable Gemini Flash script generation and use deterministic template')
   .option('--voice-a <voice>', 'Override Speaker A voice (Kokoro or Edge)')
   .option('--voice-b <voice>', 'Override Speaker B voice (Kokoro or Edge)')
+  .option('--style <style>', 'Visual style: auto | b1-minimal | b2-colorful | b9-whiteboard | b10-slice-of-life | a1-classic | a4-cozy | photo')
   .action(async (opts) => {
     const config = loadConfig();
     const args: string[] = [];
@@ -581,6 +603,7 @@ conversationCmd
     if (opts.aiPrompts === false) args.push('--no-ai-prompts');
     if (opts.voiceA) args.push('--voice-a', opts.voiceA);
     if (opts.voiceB) args.push('--voice-b', opts.voiceB);
+    if (opts.style) args.push('--style', parseVisualStyle(opts.style));
     const exitCode = await runPythonConversationCommand('plan', args, config);
     if (exitCode !== 0) process.exitCode = exitCode;
   });
@@ -598,7 +621,10 @@ conversationCmd
   .option('--group-size <n>', 'Target words per conversation (3-5)')
   .option('--limit <n>', 'Max videos to generate', '1')
   .option('--offset <n>', 'Skip first N matching packs', '0')
-  .option('--provider <provider>', 'Clip provider: local-image | gemini-image | mock')
+  .option('--provider <provider>', 'Clip provider: stickman | local-image | gemini-image | mock')
+  .option('--style <style>', 'Visual style: auto | b1-minimal | b2-colorful | b9-whiteboard | b10-slice-of-life | a1-classic | a4-cozy | photo')
+  .option('--bg-mode <mode>', 'Stickman scenic background mode: procedural | ai-plate')
+  .option('--no-sfx', 'Disable stickman CC0 Foley SFX cues')
   .option('--mock-flow', 'Use synthetic 9:16 clips (shorthand for --provider mock)', false)
   .option('--mock-tts', 'Use synthetic tone audio instead of neural TTS', false)
   .option('--no-ai-prompts', 'Disable Gemini Flash script generation and use deterministic template')
@@ -626,6 +652,9 @@ conversationCmd
     if (opts.limit) args.push('--limit', String(opts.limit));
     if (opts.offset) args.push('--offset', String(opts.offset));
     if (opts.provider) args.push('--provider', parseVideoProvider(opts.provider));
+    if (opts.style) args.push('--style', parseVisualStyle(opts.style));
+    if (opts.bgMode) args.push('--bg-mode', parseStickmanBgMode(opts.bgMode));
+    if (opts.sfx === false) args.push('--no-sfx');
     if (opts.mockFlow) args.push('--mock-flow');
     if (opts.mockTts) args.push('--mock-tts');
     if (opts.aiPrompts === false) args.push('--no-ai-prompts');
@@ -753,6 +782,324 @@ conversationCmd
         failures++;
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[error] Failed publishing conversation ${convId}: ${msg}`);
+      }
+    }
+
+    if (failures > 0) {
+      process.exitCode = 1;
+    }
+  });
+
+async function listProducedIdsUpdatedSince(outputDir: string, sinceIso: string): Promise<string[]> {
+  const root = getProducedRootDir(outputDir);
+  try {
+    const entries = await fs.readdir(root, { withFileTypes: true });
+    const ids: string[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('_') || entry.name === 'published') continue;
+      const st = await loadJobState(path.join(root, entry.name));
+      if (st && st.updatedAt >= sinceIso) {
+        ids.push(st.producedId ?? st.vocabId);
+      }
+    }
+    return ids.sort();
+  } catch {
+    return [];
+  }
+}
+
+const produceCmd = program
+  .command('produce')
+  .description(
+    'Context-driven 9:16 English Video Producer (daily-life, worklife, funny, philosophy + custom genres)',
+  );
+
+produceCmd
+  .command('genres')
+  .description('List all built-in and custom video producer genres (config/producer-genres.json)')
+  .action(async () => {
+    const config = loadConfig();
+    const exitCode = await runPythonProduceCommand('genres', [], config);
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+produceCmd
+  .command('list')
+  .description('List produced video jobs and status in output/produced/')
+  .option('--genre <genre>', 'Filter by genre slug (daily-life, worklife, funny, philosophy, ...)')
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = [];
+    if (opts.genre) args.push('--genre', opts.genre);
+    const exitCode = await runPythonProduceCommand('list', args, config);
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+produceCmd
+  .command('plan')
+  .description('Plan storyboard.json, script.txt, metadata.json from free-form context or brief(s)')
+  .option('--context <text>', 'Free-form topic, situation, story, or quote')
+  .option('--brief <path>', 'Path to a single ProducerBrief JSON file')
+  .option('--batch <path>', 'Path to a batch JSON array/object or folder of brief JSONs')
+  .option('--genre <genre>', 'Genre slug: daily-life | worklife | funny | philosophy | custom | auto', 'auto')
+  .option('--mode <mode>', 'Narrative mode: auto | monologue | dialogue', 'auto')
+  .option('--level <level>', 'Target CEFR level (A2, B1, B2, C1)')
+  .option('--slug <slug>', 'Optional custom slug for producedId')
+  .option('--id <prodId>', 'Optional explicit producedId')
+  .option('--no-ai-prompts', 'Disable Gemini Flash and use deterministic template')
+  .option('--voice-a <voice>', 'Override Narrator / Speaker A voice (Kokoro or Edge)')
+  .option('--voice-b <voice>', 'Override Speaker B voice (Kokoro or Edge)')
+  .option('--style <style>', 'Visual style: auto | b1-minimal | b2-colorful | b9-whiteboard | b10-slice-of-life | a1-classic | a4-cozy | photo')
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = [];
+    if (opts.context) args.push('--context', opts.context);
+    if (opts.brief) args.push('--brief', opts.brief);
+    if (opts.batch) args.push('--batch', opts.batch);
+    if (opts.genre) args.push('--genre', opts.genre);
+    if (opts.mode) args.push('--mode', opts.mode);
+    if (opts.level) args.push('--level', parseLevel(opts.level)!);
+    if (opts.slug) args.push('--slug', opts.slug);
+    if (opts.id) args.push('--id', opts.id);
+    if (opts.aiPrompts === false) args.push('--no-ai-prompts');
+    if (opts.voiceA) args.push('--voice-a', opts.voiceA);
+    if (opts.voiceB) args.push('--voice-b', opts.voiceB);
+    if (opts.style) args.push('--style', parseVisualStyle(opts.style));
+    const exitCode = await runPythonProduceCommand('plan', args, config);
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+produceCmd
+  .command('generate')
+  .description(
+    'Generate 25-45s 9:16 produced video(s) from context, brief JSON, batch folder/file, or planned ID',
+  )
+  .option('--context <text>', 'Free-form topic, situation, story, or quote')
+  .option('--brief <path>', 'Path to a single ProducerBrief JSON file')
+  .option('--batch <path>', 'Path to a batch JSON array/object or folder of brief JSONs')
+  .option('--id <prodId>', 'Existing planned producedId to render')
+  .option('--genre <genre>', 'Genre slug: daily-life | worklife | funny | philosophy | custom | auto', 'auto')
+  .option('--mode <mode>', 'Narrative mode: auto | monologue | dialogue', 'auto')
+  .option('--level <level>', 'Target CEFR level (A2, B1, B2, C1)')
+  .option('--slug <slug>', 'Optional custom slug for producedId')
+  .option('--provider <provider>', 'Clip provider: stickman | local-image | gemini-image | flow | mock')
+  .option('--style <style>', 'Visual style: auto | b1-minimal | b2-colorful | b9-whiteboard | b10-slice-of-life | a1-classic | a4-cozy | photo')
+  .option('--bg-mode <mode>', 'Stickman scenic background mode: procedural | ai-plate')
+  .option('--no-sfx', 'Disable stickman CC0 Foley SFX cues')
+  .option('--mock-flow', 'Use synthetic 9:16 clips (shorthand for --provider mock)', false)
+  .option('--mock-tts', 'Use synthetic tone audio instead of neural TTS', false)
+  .option('--no-ai-prompts', 'Disable Gemini Flash and use deterministic template')
+  .option('--voice-a <voice>', 'Override Narrator / Speaker A voice (Kokoro or Edge)')
+  .option('--voice-b <voice>', 'Override Speaker B voice (Kokoro or Edge)')
+  .option('--force', 'Re-generate all artifacts even if already completed', false)
+  .option('--encoder <encoder>', 'FFmpeg encoder: videotoolbox (default) | libx264')
+  .option('--max-consecutive-failures <n>', 'Abort batch after N consecutive failures', '3')
+  .option('--publish', 'Automatically upload & schedule composed produced video(s) after generating', false)
+  .option('--platform <platforms>', 'Target publish platforms: all | youtube,facebook,tiktok', 'all')
+  .option('--visibility <mode>', 'Publish visibility: schedule | private | unlisted | public', 'schedule')
+  .option('--schedule-at <datetime>', 'Manual schedule time "YYYY-MM-DD HH:mm" in local timezone')
+  .option('--dry-run-publish', 'Preview publish payloads without opening browser', false)
+  .action(async (opts) => {
+    const config = loadConfig();
+    const effectiveProvider = opts.mockFlow
+      ? 'mock'
+      : opts.provider
+        ? parseVideoProvider(opts.provider)
+        : config.videoProvider;
+
+    const startedIso = new Date().toISOString();
+    let exitCode = 0;
+
+    if (effectiveProvider === 'google-flow') {
+      // Hybrid Google Flow bridge: Python plan -> Node FlowDriver clips -> Python compose
+      let targetIds: string[] = [];
+      if (opts.context || opts.brief || opts.batch) {
+        const planArgs: string[] = [];
+        if (opts.context) planArgs.push('--context', opts.context);
+        if (opts.brief) planArgs.push('--brief', opts.brief);
+        if (opts.batch) planArgs.push('--batch', opts.batch);
+        if (opts.genre) planArgs.push('--genre', opts.genre);
+        if (opts.mode) planArgs.push('--mode', opts.mode);
+        if (opts.level) planArgs.push('--level', parseLevel(opts.level)!);
+        if (opts.slug) planArgs.push('--slug', opts.slug);
+        if (opts.id) planArgs.push('--id', opts.id);
+        if (opts.aiPrompts === false) planArgs.push('--no-ai-prompts');
+        if (opts.voiceA) planArgs.push('--voice-a', opts.voiceA);
+        if (opts.voiceB) planArgs.push('--voice-b', opts.voiceB);
+
+        const planCode = await runPythonProduceCommand('plan', planArgs, config);
+        if (planCode !== 0) {
+          process.exitCode = planCode;
+          return;
+        }
+        targetIds = opts.id
+          ? [opts.id]
+          : await listProducedIdsUpdatedSince(config.outputDir, startedIso);
+      } else if (opts.id) {
+        targetIds = [opts.id];
+      } else {
+        console.error('Provide --context, --brief, --batch, or --id.');
+        process.exitCode = 1;
+        return;
+      }
+
+      for (const prodId of targetIds) {
+        try {
+          await runProducedFlowClipsJob(prodId, config, { force: Boolean(opts.force) });
+          const compArgs = ['--id', prodId];
+          if (opts.mockTts) compArgs.push('--mock-tts');
+          if (opts.force) compArgs.push('--force-tts');
+          if (opts.encoder) compArgs.push('--encoder', opts.encoder);
+          const compCode = await runPythonProduceCommand('compose', compArgs, config);
+          if (compCode !== 0) exitCode = compCode;
+        } catch (err) {
+          exitCode = 1;
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(`[error] Failed Flow produce on ${prodId}: ${msg}`);
+        }
+      }
+    } else {
+      const args: string[] = [];
+      if (opts.context) args.push('--context', opts.context);
+      if (opts.brief) args.push('--brief', opts.brief);
+      if (opts.batch) args.push('--batch', opts.batch);
+      if (opts.id) args.push('--id', opts.id);
+      if (opts.genre) args.push('--genre', opts.genre);
+      if (opts.mode) args.push('--mode', opts.mode);
+      if (opts.level) args.push('--level', parseLevel(opts.level)!);
+      if (opts.slug) args.push('--slug', opts.slug);
+      if (opts.provider) args.push('--provider', effectiveProvider);
+      if (opts.style) args.push('--style', parseVisualStyle(opts.style));
+      if (opts.bgMode) args.push('--bg-mode', parseStickmanBgMode(opts.bgMode));
+      if (opts.sfx === false) args.push('--no-sfx');
+      if (opts.mockFlow) args.push('--mock-flow');
+      if (opts.mockTts) args.push('--mock-tts');
+      if (opts.aiPrompts === false) args.push('--no-ai-prompts');
+      if (opts.voiceA) args.push('--voice-a', opts.voiceA);
+      if (opts.voiceB) args.push('--voice-b', opts.voiceB);
+      if (opts.force) args.push('--force');
+      if (opts.encoder) args.push('--encoder', opts.encoder);
+      if (opts.maxConsecutiveFailures) {
+        args.push('--max-consecutive-failures', String(opts.maxConsecutiveFailures));
+      }
+
+      exitCode = await runPythonProduceCommand('generate', args, config);
+    }
+
+    try {
+      const { summaryPath } = await updateSummaryFile(config);
+      console.log(`  ↳ Updated summary: ${summaryPath}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[warn] Failed to update summary file: ${msg}`);
+    }
+
+    let publishFailures = 0;
+    if (opts.publish && exitCode === 0) {
+      const platforms = parsePublishPlatforms(opts.platform);
+      const visibility = parseVisibility(opts.visibility);
+      const prodRoot = getProducedRootDir(config.outputDir);
+      const targetIds = opts.id
+        ? [opts.id]
+        : await listReadyToPublishJobIds(prodRoot, platforms);
+
+      for (const prodId of targetIds) {
+        try {
+          await runPublishJob(prodId, config, {
+            platforms,
+            visibility,
+            scheduleAt: opts.scheduleAt,
+            dryRun: Boolean(opts.dryRunPublish),
+            force: Boolean(opts.force),
+            contentFormat: 'produced',
+          });
+        } catch (err) {
+          publishFailures++;
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(`[error] Failed publishing produced video ${prodId}: ${msg}`);
+        }
+      }
+    }
+
+    if (exitCode !== 0 || publishFailures > 0) {
+      process.exitCode = 1;
+    }
+  });
+
+produceCmd
+  .command('compose')
+  .description('Re-render overlays / TTS and re-compose final.mp4 from existing clips')
+  .requiredOption('--id <prodId>', 'Produced job ID')
+  .option('--mock-tts', 'Use mock TTS tone audio', false)
+  .option('--force-tts', 'Re-synthesize TTS tracks even if already present', false)
+  .option('--encoder <encoder>', 'FFmpeg encoder: videotoolbox (default) | libx264')
+  .action(async (opts) => {
+    const config = loadConfig();
+    const args: string[] = ['--id', opts.id];
+    if (opts.mockTts) args.push('--mock-tts');
+    if (opts.forceTts) args.push('--force-tts');
+    if (opts.encoder) args.push('--encoder', opts.encoder);
+
+    const exitCode = await runPythonProduceCommand('compose', args, config);
+    try {
+      const { summaryPath } = await updateSummaryFile(config);
+      console.log(`  ↳ Updated summary: ${summaryPath}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[warn] Failed to update summary file: ${msg}`);
+    }
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+produceCmd
+  .command('publish')
+  .description('Upload and auto-schedule composed produced videos to YouTube, Facebook Reels, and TikTok (16:00 slot)')
+  .option('--id <prodId>', 'Exact produced video ID')
+  .option('--all-ready', 'Publish all composed produced videos not yet published on target platform(s)', false)
+  .option('--limit <n>', 'Max videos to publish when using --all-ready')
+  .option('--platform <platforms>', 'Target platforms: all | youtube,facebook,tiktok (aliases: yt,fb,tt)', 'all')
+  .option('--visibility <mode>', 'Publish visibility: schedule | private | unlisted | public', 'schedule')
+  .option('--schedule-at <datetime>', 'Manual schedule time "YYYY-MM-DD HH:mm"')
+  .option('--dry-run', 'Preview schedule slot & metadata without launching browser', false)
+  .option('--force', 'Re-upload even if already marked published', false)
+  .action(async (opts) => {
+    const config = loadConfig();
+    const platforms = parsePublishPlatforms(opts.platform);
+    const prodRoot = getProducedRootDir(config.outputDir);
+    const targetIds: string[] = [];
+
+    if (opts.allReady) {
+      const ready = await listReadyToPublishJobIds(prodRoot, platforms);
+      const limit = opts.limit ? Math.max(1, Number(opts.limit)) : undefined;
+      targetIds.push(...(limit ? ready.slice(0, limit) : ready));
+    } else if (opts.id) {
+      targetIds.push(opts.id);
+    }
+
+    if (targetIds.length === 0) {
+      console.error(
+        `No composed produced videos found to publish for platform(s) [${platforms.join(', ')}]. Specify --id or --all-ready.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log(`Publishing ${targetIds.length} produced video(s) to [${platforms.join(', ')}]...`);
+    let failures = 0;
+    for (const prodId of targetIds) {
+      try {
+        await runPublishJob(prodId, config, {
+          platforms,
+          visibility: parseVisibility(opts.visibility),
+          scheduleAt: opts.scheduleAt,
+          dryRun: Boolean(opts.dryRun),
+          force: Boolean(opts.force),
+          contentFormat: 'produced',
+        });
+      } catch (err) {
+        failures++;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[error] Failed publishing produced video ${prodId}: ${msg}`);
       }
     }
 

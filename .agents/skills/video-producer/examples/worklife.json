@@ -1,0 +1,107 @@
+{
+  "genre": "worklife",
+  "mode": "dialogue",
+  "level": "B2",
+  "slug": "push-back-politely-at-work",
+  "context": "How to politely push back when your manager drops an urgent extra task on your desk right before a deadline.",
+  "titleEn": "How to Say No to Extra Work Politely",
+  "titleVi": "Cách từ chối nhận thêm việc khéo léo với sếp",
+  "setting": "A bright modern glass-walled office workspace with natural daylight, notebooks, and sleek laptops",
+  "characterAnchor": "Two polished modern coworkers: Elena, a 29-year-old product lead in a tailored beige blazer, and Liam, a 32-year-old engineering manager in a crisp dark navy shirt, talking in a sunlit glass-walled office",
+  "keyPhrases": [
+    {
+      "phrase": "a lot on my plate",
+      "ipa": "/ə lɒt ɒn maɪ pleɪt/",
+      "meaningVi": "đang có quá nhiều việc phải xử lý"
+    },
+    {
+      "phrase": "reprioritize",
+      "ipa": "/ˌriːpraɪˈɒrətaɪz/",
+      "meaningVi": "sắp xếp lại thứ tự ưu tiên"
+    },
+    {
+      "phrase": "circle back",
+      "ipa": "/ˈsɜːrkl bæk/",
+      "meaningVi": "quay lại trao đổi sau"
+    }
+  ],
+  "beats": [
+    {
+      "beatIndex": 1,
+      "speakerId": "B",
+      "textEn": "Hey Elena, could you also pull together the Q3 deck before five today?",
+      "textVi": "Elena ơi, hôm nay em làm thêm giúp anh bộ slide quý 3 trước 5 giờ được không?",
+      "sceneIndex": 1,
+      "emotion": "urgent"
+    },
+    {
+      "beatIndex": 2,
+      "speakerId": "A",
+      "textEn": "I'd love to help, but I already have a lot on my plate today.",
+      "textVi": "Em rất muốn hỗ trợ, nhưng hôm nay em đang khá quá tải việc rồi ạ.",
+      "highlightPhrase": "a lot on my plate",
+      "sceneIndex": 2,
+      "emotion": "calm"
+    },
+    {
+      "beatIndex": 3,
+      "speakerId": "A",
+      "textEn": "If this deck is urgent, which current task should we reprioritize?",
+      "textVi": "Nếu bộ slide này gấp, mình nên dời ưu tiên đầu việc nào hiện tại ạ?",
+      "highlightPhrase": "reprioritize",
+      "sceneIndex": 2,
+      "emotion": "confident"
+    },
+    {
+      "beatIndex": 4,
+      "speakerId": "B",
+      "textEn": "Good call. Keep focusing on the client launch first—that can't slip.",
+      "textVi": "Hỏi rất chuẩn. Em cứ tập trung buổi ra mắt cho khách trước — việc đó không lùi được.",
+      "sceneIndex": 3,
+      "emotion": "appreciative"
+    },
+    {
+      "beatIndex": 5,
+      "speakerId": "B",
+      "textEn": "Let's circle back tomorrow morning and map out the Q3 slides together.",
+      "textVi": "Sáng mai mình quay lại trao đổi và cùng lên khung cho slide quý 3 nhé.",
+      "highlightPhrase": "circle back",
+      "sceneIndex": 3,
+      "emotion": "supportive"
+    },
+    {
+      "beatIndex": 6,
+      "speakerId": "A",
+      "textEn": "Sounds great—I'll send a quick calendar invite right now.",
+      "textVi": "Dạ tuyệt vời — em gửi lịch họp nhanh ngay bây giờ ạ.",
+      "sceneIndex": 4,
+      "emotion": "professional"
+    }
+  ],
+  "scenes": [
+    {
+      "sceneIndex": 1,
+      "role": "establishing",
+      "flowPrompt": "Crisp modern editorial two-shot of Liam in a dark navy shirt stopping by the desk of Elena in a tailored beige blazer in a bright glass-walled office."
+    },
+    {
+      "sceneIndex": 2,
+      "role": "speaker-a",
+      "flowPrompt": "Over-the-shoulder medium close-up focused on Elena in a tailored beige blazer speaking calmly and confidently with poised posture in a sunlit modern office."
+    },
+    {
+      "sceneIndex": 3,
+      "role": "speaker-b",
+      "flowPrompt": "Reverse over-the-shoulder medium close-up focused on Liam in a dark navy shirt nodding thoughtfully with an appreciative expression in the bright office."
+    },
+    {
+      "sceneIndex": 4,
+      "role": "wrap-up",
+      "flowPrompt": "Warm professional two-shot of Elena in a beige blazer and Liam in a navy shirt smiling in easy agreement in the sunlit contemporary workplace."
+    }
+  ],
+  "outroTitle": "Workplace Cheat-Sheet (3 cụm giao tiếp khéo)",
+  "outroTtsText": "Workplace phrases: a lot on my plate. ... reprioritize. ... circle back.",
+  "ctaText": "Lưu lại để từ chối thêm việc mà vẫn ghi điểm chuyên nghiệp!",
+  "hashtags": ["#careeradvice", "#officecommunication"]
+}

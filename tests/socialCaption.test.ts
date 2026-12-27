@@ -57,4 +57,26 @@ describe('socialCaption', () => {
     expect(caption).toContain('#learnwithbi');
     expect(caption).toContain('#boundary');
   });
+
+  it('preserves genre hashtags for produced funny/philosophy videos without forcing #tuvungtienganh', () => {
+    const philMeta: YouTubeMetadata = {
+      title: 'Why Quiet Growth Beats Loud Validation | Life Philosophy #shorts',
+      description: [
+        '🌙 Life Philosophy (B2) — Why Quiet Growth Beats Loud Validation',
+        '🇻🇳 Vì sao sự trưởng thành thầm lặng luôn bền vững nhất',
+        '',
+        '#shorts #lifephilosophy #trietlycuocsong #mindset #hoctienganh',
+      ].join('\n'),
+      tags: ['life philosophy'],
+      playlistName: 'Life Philosophy English',
+      madeForKids: false,
+      alteredContent: true,
+      language: 'vi-EN',
+    };
+    const tt = buildPlatformCaption(philMeta, 'tiktok');
+    expect(tt).toContain('#lifephilosophy');
+    expect(tt).toContain('#trietlycuocsong');
+    expect(tt).not.toContain('#tuvungtienganh');
+    expect(tt).not.toContain('#shorts');
+  });
 });

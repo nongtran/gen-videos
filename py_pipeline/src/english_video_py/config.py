@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
 
-from english_video_py.models import ClipProviderType, ComposeModeType, VideoEncoderType
+from english_video_py.models import (
+    ClipProviderType,
+    ComposeModeType,
+    StickmanBgMode,
+    VideoEncoderType,
+    VisualStyleType,
+)
 
 LocalImageModel = Literal["z-image-turbo", "schnell"]
+LocalRefImageMode = Literal["auto", "kontext", "off"]
 TtsProviderType = Literal["auto", "kokoro", "edge", "gemini", "macos"]
 KokoroDtype = Literal["fp32", "fp16", "q8", "q4", "q4f16"]
 
@@ -54,6 +61,22 @@ class AppConfig:
     conv_voice_a_mac: str = "Samantha"
     conv_voice_b_mac: str = "Daniel"
     conv_playlist_prefix: str = "Daily Conversation"
+    producer_genres_config_path: Path = field(
+        default_factory=lambda: PROJECT_ROOT / "config" / "producer-genres.json"
+    )
+    ambient_assets_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "assets" / "ambient")
+    prod_ambient_by_genre: dict[str, str] = field(default_factory=dict)
+    prod_playlist_prefix: str = ""
+    local_ref_image_mode: LocalRefImageMode = "auto"
+    local_ref_image_steps: int = 8
+    local_ref_image_guidance: float = 2.5
+    local_ref_image_width: int = 576
+    local_ref_image_height: int = 1024
+    stickman_style: VisualStyleType = "auto"
+    stickman_bg_mode: StickmanBgMode = "procedural"
+    stickman_sfx_enabled: bool = True
+    stickman_fps: int = 30
+    sfx_assets_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "assets" / "sfx")
 
 
 def _resolve_maybe_relative(value: str | None, fallback: str) -> Path:
@@ -93,7 +116,9 @@ def parse_tts_speed(raw: str | None, fallback: float = 0.88) -> float:
 
 
 def parse_video_provider(raw: str | None) -> ClipProviderType:
-    v = (raw or "local-image").strip().lower()
+    v = (raw or "stickman").strip().lower()
+    if v in ("stickman", "stick", "stick-man"):
+        return "stickman"
     if v in ("local-image", "local"):
         return "local-image"
     if v in ("gemini-image", "gemini"):
@@ -103,8 +128,53 @@ def parse_video_provider(raw: str | None) -> ClipProviderType:
     if v == "mock":
         return "mock"
     raise ValueError(
-        f'Invalid video provider "{raw}". Allowed: local-image, gemini-image, flow (or google-flow), mock.'
+        f'Invalid video provider "{raw}". Allowed: stickman, local-image, gemini-image, flow (or google-flow), mock.'
     )
+
+
+def parse_visual_style(raw: str | None) -> VisualStyleType:
+    v = (raw or "auto").strip().lower()
+    aliases: dict[str, VisualStyleType] = {
+        "auto": "auto",
+        "2d": "2d-animation",
+        "2d-animation": "2d-animation",
+        "2d-anime": "2d-animation",
+        "anime": "2d-animation",
+        "cartoon": "2d-animation",
+        "webtoon": "2d-animation",
+        "b1": "b1-minimal",
+        "b1-minimal": "b1-minimal",
+        "minimal": "b1-minimal",
+        "b2": "b2-colorful",
+        "b2-colorful": "b2-colorful",
+        "colorful": "b2-colorful",
+        "b9": "b9-whiteboard",
+        "b9-whiteboard": "b9-whiteboard",
+        "whiteboard": "b9-whiteboard",
+        "b10": "b10-slice-of-life",
+        "b10-slice-of-life": "b10-slice-of-life",
+        "slice-of-life": "b10-slice-of-life",
+        "philosophy": "b10-slice-of-life",
+        "a1": "a1-classic",
+        "a1-classic": "a1-classic",
+        "a4": "a4-cozy",
+        "a4-cozy": "a4-cozy",
+        "cozy": "a4-cozy",
+        "photo": "photo",
+        "photorealistic": "photo",
+    }
+    if v in aliases:
+        return aliases[v]
+    raise ValueError(
+        f'Invalid visual style "{raw}". Allowed: auto, b1-minimal, b2-colorful, b9-whiteboard, b10-slice-of-life, a1-classic, a4-cozy, photo.'
+    )
+
+
+def parse_stickman_bg_mode(raw: str | None) -> StickmanBgMode:
+    v = (raw or "procedural").strip().lower()
+    if v in ("ai-plate", "ai", "plate", "hybrid"):
+        return "ai-plate"
+    return "procedural"
 
 
 def parse_local_image_model(raw: str | None) -> LocalImageModel:
@@ -112,6 +182,23 @@ def parse_local_image_model(raw: str | None) -> LocalImageModel:
     if v in ("schnell", "flux-schnell"):
         return "schnell"
     return "z-image-turbo"
+
+
+def parse_local_ref_image_mode(raw: str | None) -> LocalRefImageMode:
+    v = (raw or "auto").strip().lower()
+    if v in ("off", "false", "0", "none", "disabled"):
+        return "off"
+    if v in ("kontext", "flux-kontext"):
+        return "kontext"
+    return "auto"
+
+
+def _parse_positive_float(raw: str | None, fallback: float) -> float:
+    try:
+        n = float(raw or "")
+        return n if n > 0 else fallback
+    except ValueError:
+        return fallback
 
 
 def parse_video_encoder(raw: str | None) -> VideoEncoderType:
@@ -155,6 +242,14 @@ def load_config(output_dir_override: str | None = None) -> AppConfig:
         else _resolve_maybe_relative(os.getenv("OUTPUT_DIR"), "./output")
     )
 
+    prod_ambient_by_genre: dict[str, str] = {}
+    for env_key, env_val in os.environ.items():
+        if env_key.startswith("PROD_AMBIENT_") and env_val and env_val.strip():
+            genre_slug = env_key[len("PROD_AMBIENT_") :].strip().lower().replace("_", "-")
+            resolved_path = _resolve_optional_path(env_val)
+            if genre_slug and resolved_path:
+                prod_ambient_by_genre[genre_slug] = resolved_path
+
     return AppConfig(
         resources_dir=_resolve_maybe_relative(
             os.getenv("RESOURCES_DIR"),
@@ -169,6 +264,11 @@ def load_config(output_dir_override: str | None = None) -> AppConfig:
         local_image_steps=_parse_positive_int(os.getenv("LOCAL_IMAGE_STEPS"), default_steps),
         local_image_width=_parse_positive_int(os.getenv("LOCAL_IMAGE_WIDTH"), 720),
         local_image_height=_parse_positive_int(os.getenv("LOCAL_IMAGE_HEIGHT"), 1280),
+        local_ref_image_mode=parse_local_ref_image_mode(os.getenv("LOCAL_REF_IMAGE_MODE")),
+        local_ref_image_steps=_parse_positive_int(os.getenv("LOCAL_REF_IMAGE_STEPS"), 8),
+        local_ref_image_guidance=_parse_positive_float(os.getenv("LOCAL_REF_IMAGE_GUIDANCE"), 2.5),
+        local_ref_image_width=_parse_positive_int(os.getenv("LOCAL_REF_IMAGE_WIDTH"), 576),
+        local_ref_image_height=_parse_positive_int(os.getenv("LOCAL_REF_IMAGE_HEIGHT"), 1024),
         gemini_image_model=(os.getenv("GEMINI_IMAGE_MODEL") or "gemini-3.1-flash-lite-image").strip(),
         ambient_audio_path=_resolve_optional_path(os.getenv("AMBIENT_AUDIO_PATH")),
         tts_provider=parse_tts_provider(os.getenv("TTS_PROVIDER")),
@@ -192,4 +292,20 @@ def load_config(output_dir_override: str | None = None) -> AppConfig:
         conv_voice_a_mac=(os.getenv("CONV_VOICE_A_MAC") or "Samantha").strip(),
         conv_voice_b_mac=(os.getenv("CONV_VOICE_B_MAC") or "Daniel").strip(),
         conv_playlist_prefix=(os.getenv("CONV_PLAYLIST_PREFIX") or "Daily Conversation").strip(),
+        producer_genres_config_path=_resolve_maybe_relative(
+            os.getenv("PRODUCER_GENRES_CONFIG"),
+            "./config/producer-genres.json",
+        ),
+        ambient_assets_dir=_resolve_maybe_relative(
+            os.getenv("AMBIENT_ASSETS_DIR"),
+            "./assets/ambient",
+        ),
+        prod_ambient_by_genre=prod_ambient_by_genre,
+        prod_playlist_prefix=(os.getenv("PROD_PLAYLIST_PREFIX") or "").strip(),
+        stickman_style=parse_visual_style(os.getenv("STICKMAN_STYLE")),
+        stickman_bg_mode=parse_stickman_bg_mode(os.getenv("STICKMAN_BG_MODE")),
+        stickman_sfx_enabled=(os.getenv("STICKMAN_SFX") or "true").strip().lower()
+        not in ("0", "false", "no", "off"),
+        stickman_fps=_parse_positive_int(os.getenv("STICKMAN_FPS"), 30),
+        sfx_assets_dir=_resolve_maybe_relative(os.getenv("SFX_ASSETS_DIR"), "./assets/sfx"),
     )

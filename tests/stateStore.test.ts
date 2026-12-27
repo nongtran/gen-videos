@@ -7,6 +7,7 @@ import {
   createInitialJobState,
   getConversationsRootDir,
   getJobDir,
+  getProducedRootDir,
   getPublishedJobDir,
   listReadyToPublishJobIds,
   resolveExistingJob,
@@ -106,6 +107,54 @@ describe('stateStore published archive', () => {
         path.join(archivedDir, 'overlays', 'turn-2.png'),
       ]);
       expect(updatedState.overlayPaths?.recap).toBe(path.join(archivedDir, 'overlays', 'recap.png'));
+    } finally {
+      await fs.rm(rootOut, { recursive: true, force: true });
+    }
+  });
+
+  it('isolates output/produced/ from vocab ready list and rebases produced beats/outro overlays on archive', async () => {
+    const rootOut = await fs.mkdtemp(path.join(os.tmpdir(), 'english-video-prod-state-'));
+    try {
+      const prodRoot = getProducedRootDir(rootOut);
+      const prodId = 'prod-philosophy-quiet-growth-abc123';
+      const prodDir = getJobDir(prodRoot, prodId);
+      await fs.mkdir(path.join(prodDir, 'overlays'), { recursive: true });
+      const finalPath = path.join(prodDir, 'final.mp4');
+      await fs.writeFile(finalPath, 'fake-prod-mp4');
+
+      const state = createInitialJobState(prodId, 'Why Quiet Growth Beats Loud Validation');
+      state.producedId = prodId;
+      state.format = 'produced';
+      state.genre = 'philosophy';
+      state.narrativeMode = 'monologue';
+      state.status = 'composed';
+      state.briefPath = path.join(prodDir, 'brief.json');
+      state.finalVideoPath = finalPath;
+      state.overlayPaths = {
+        header: path.join(prodDir, 'overlays', 'header.png'),
+        beats: [
+          path.join(prodDir, 'overlays', 'beat-1.png'),
+          path.join(prodDir, 'overlays', 'beat-2.png'),
+        ],
+        outro: path.join(prodDir, 'overlays', 'outro.png'),
+      };
+      await saveJobState(prodDir, state);
+
+      // Root vocab ready list must NOT include produced/
+      expect(await listReadyToPublishJobIds(rootOut, ['youtube'])).toEqual([]);
+      // Produced root ready list MUST include prodId
+      expect(await listReadyToPublishJobIds(prodRoot, ['youtube'])).toEqual([prodId]);
+
+      state.status = 'published';
+      state.youtube = { status: 'published', videoUrl: 'https://youtube.com/shorts/prod1' };
+      const { archivedDir, updatedState } = await archivePublishedJobDir(prodRoot, prodId, state);
+      expect(archivedDir).toBe(path.join(prodRoot, 'published', prodId));
+      expect(updatedState.briefPath).toBe(path.join(archivedDir, 'brief.json'));
+      expect(updatedState.overlayPaths?.beats).toEqual([
+        path.join(archivedDir, 'overlays', 'beat-1.png'),
+        path.join(archivedDir, 'overlays', 'beat-2.png'),
+      ]);
+      expect(updatedState.overlayPaths?.outro).toBe(path.join(archivedDir, 'overlays', 'outro.png'));
     } finally {
       await fs.rm(rootOut, { recursive: true, force: true });
     }

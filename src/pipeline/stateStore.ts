@@ -4,9 +4,14 @@ import type { JobState, PlatformPublishState, PublishPlatform } from '../types/p
 
 export const PUBLISHED_SUBDIR = 'published';
 export const CONVERSATIONS_SUBDIR = 'conversations';
+export const PRODUCED_SUBDIR = 'produced';
 
 export function getConversationsRootDir(outputDir: string): string {
   return path.join(outputDir, CONVERSATIONS_SUBDIR);
+}
+
+export function getProducedRootDir(outputDir: string): string {
+  return path.join(outputDir, PRODUCED_SUBDIR);
 }
 
 export function getPlatformPublishState(
@@ -105,6 +110,7 @@ function rebasePath(filePath: string | undefined, fromDir: string, toDir: string
 export function rebaseJobStatePaths(state: JobState, fromDir: string, toDir: string): JobState {
   const next: JobState = {
     ...state,
+    briefPath: rebasePath(state.briefPath, fromDir, toDir),
     storyboardPath: rebasePath(state.storyboardPath, fromDir, toDir),
     metadataPath: rebasePath(state.metadataPath, fromDir, toDir),
     finalVideoPath: rebasePath(state.finalVideoPath, fromDir, toDir),
@@ -143,6 +149,16 @@ export function rebaseJobStatePaths(state: JobState, fromDir: string, toDir: str
         : {}),
       ...(state.overlayPaths.recap
         ? { recap: rebasePath(state.overlayPaths.recap, fromDir, toDir) ?? state.overlayPaths.recap }
+        : {}),
+      ...(Array.isArray(state.overlayPaths.beats)
+        ? {
+            beats: state.overlayPaths.beats.map(
+              (p) => rebasePath(p, fromDir, toDir) ?? p,
+            ),
+          }
+        : {}),
+      ...(state.overlayPaths.outro
+        ? { outro: rebasePath(state.overlayPaths.outro, fromDir, toDir) ?? state.overlayPaths.outro }
         : {}),
     };
   }
@@ -202,7 +218,9 @@ export async function listReadyToPublishJobIds(
         }
         if (
           skipPublishedSubdir &&
-          (entry.name === PUBLISHED_SUBDIR || entry.name === CONVERSATIONS_SUBDIR)
+          (entry.name === PUBLISHED_SUBDIR ||
+            entry.name === CONVERSATIONS_SUBDIR ||
+            entry.name === PRODUCED_SUBDIR)
         ) {
           continue;
         }

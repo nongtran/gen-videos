@@ -152,9 +152,9 @@ export function buildYouTubeMetadata(
   playlistPrefix: string,
 ): YouTubeMetadata {
   const displayWord = capitalizeWord(vocab.word);
-  let title = `${displayWord} nghĩa là gì? Từ vựng ${vocab.level} trong 20s #shorts`;
+  let title = `What does "${displayWord}" mean? ${vocab.level} English Vocabulary in 20s #shorts`;
   if (title.length > 100) {
-    title = `${displayWord} (${vocab.level}) - Học từ vựng 20s #shorts`.slice(0, 100);
+    title = `${displayWord} (${vocab.level}) — 20s English Vocabulary #shorts`.slice(0, 100);
   }
 
   const topicTag = sanitizeHashtag(vocab.topic);

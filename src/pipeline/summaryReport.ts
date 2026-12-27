@@ -8,7 +8,9 @@ import { ScheduleLedgerStore } from '../publisher/scheduleLedger.js';
 import {
   CONVERSATIONS_SUBDIR,
   getConversationsRootDir,
+  getProducedRootDir,
   loadJobState,
+  PRODUCED_SUBDIR,
   PUBLISHED_SUBDIR,
 } from './stateStore.js';
 
@@ -69,7 +71,18 @@ export interface ConversationSummaryEntry {
   updatedAt?: string;
 }
 
+export interface ConversationLevelBreakdownEntry {
+  level: string;
+  created: number;
+  published: number;
+  publishedFacebook: number;
+  publishedTikTok: number;
+  readyToPublish: number;
+  incomplete: number;
+}
+
 export interface ConversationPipelineSummaryData {
+  byLevel: ConversationLevelBreakdownEntry[];
   totalCreated: number;
   totalPublished: number;
   totalPublishedFacebook: number;
@@ -78,6 +91,48 @@ export interface ConversationPipelineSummaryData {
   totalIncomplete: number;
   publishedVideos: ConversationSummaryEntry[];
   readyToPublishVideos: ConversationSummaryEntry[];
+}
+
+export interface ProducedSummaryEntry {
+  producedId: string;
+  title: string;
+  genre: string;
+  narrativeMode?: string;
+  level?: string;
+  durationSec?: number;
+  scheduledLocal?: string;
+  scheduledAtIso?: string;
+  publishedAt?: string;
+  videoUrl?: string;
+  facebookStatus?: 'not_published' | 'published' | 'failed';
+  facebookScheduledLocal?: string;
+  facebookUrl?: string;
+  tiktokStatus?: 'not_published' | 'published' | 'failed';
+  tiktokScheduledLocal?: string;
+  tiktokUrl?: string;
+  updatedAt?: string;
+}
+
+export interface ProducedGenreBreakdownEntry {
+  genre: string;
+  created: number;
+  published: number;
+  publishedFacebook: number;
+  publishedTikTok: number;
+  readyToPublish: number;
+  incomplete: number;
+}
+
+export interface ProducedPipelineSummaryData {
+  byGenre: ProducedGenreBreakdownEntry[];
+  totalCreated: number;
+  totalPublished: number;
+  totalPublishedFacebook: number;
+  totalPublishedTikTok: number;
+  totalReadyToPublish: number;
+  totalIncomplete: number;
+  publishedVideos: ProducedSummaryEntry[];
+  readyToPublishVideos: ProducedSummaryEntry[];
 }
 
 export interface PipelineSummaryData {
@@ -96,6 +151,7 @@ export interface PipelineSummaryData {
   publishedVideos: PublishedVideoEntry[];
   readyToPublishVideos: CreatedPendingVideoEntry[];
   conversations: ConversationPipelineSummaryData;
+  produced: ProducedPipelineSummaryData;
 }
 
 export interface BuildSummaryOptions {
@@ -153,7 +209,12 @@ async function scanJobsInDir(dirPath: string, isArchived: boolean): Promise<Scan
       if (!entry.isDirectory() || entry.name.startsWith('_')) {
         continue;
       }
-      if (!isArchived && (entry.name === PUBLISHED_SUBDIR || entry.name === CONVERSATIONS_SUBDIR)) {
+      if (
+        !isArchived &&
+        (entry.name === PUBLISHED_SUBDIR ||
+          entry.name === CONVERSATIONS_SUBDIR ||
+          entry.name === PRODUCED_SUBDIR)
+      ) {
         continue;
       }
 
@@ -226,6 +287,8 @@ function formatPercent(part: number, total: number): string {
 type CatalogEntry = Pick<EnrichedVocabItem, 'id' | 'word' | 'level' | 'meaningVi'>;
 
 export const CATALOG_CACHE_FILENAME = 'vocab-catalog-cache.json';
+
+const CEFR_LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 async function saveCatalogCache(outputDir: string, items: CatalogEntry[]): Promise<void> {
   try {
@@ -432,9 +495,16 @@ export async function buildPipelineSummary(options: BuildSummaryOptions): Promis
   // Include any published vocab entries recorded in publish-schedule.json that don't have a local job dir
   const isConversationEntry = (entry: ScheduledSlotEntry): boolean =>
     entry.format === 'daily-conversation' || entry.vocabId.startsWith('conv-');
+  const isProducedEntry = (entry: ScheduledSlotEntry): boolean =>
+    entry.format === 'produced' || entry.vocabId.startsWith('prod-');
 
   for (const entry of ledger.entries) {
-    if (entry.status !== 'published' || publishedMap.has(entry.vocabId) || isConversationEntry(entry)) {
+    if (
+      entry.status !== 'published' ||
+      publishedMap.has(entry.vocabId) ||
+      isConversationEntry(entry) ||
+      isProducedEntry(entry)
+    ) {
       continue;
     }
     const vocab = vocabById.get(entry.vocabId);
@@ -529,10 +599,13 @@ export async function buildPipelineSummary(options: BuildSummaryOptions): Promis
   const convPublishedFbIds = new Set<string>();
   const convPublishedTtIds = new Set<string>();
   let convIncomplete = 0;
+  const convLevelById = new Map<string, string>();
+  const convIncompleteIds = new Set<string>();
 
   for (const job of convJobById.values()) {
     const { state, hasFinalVideo } = job;
     const convId = state.conversationId ?? job.vocabId;
+    if (state.level) convLevelById.set(convId, state.level);
     const ledgerEntry = ledgerById.get(convId);
     const fbLedgerEntry = fbLedgerById.get(convId);
     const ttLedgerEntry = ttLedgerById.get(convId);
@@ -607,6 +680,7 @@ export async function buildPipelineSummary(options: BuildSummaryOptions): Promis
       });
     } else {
       convIncomplete++;
+      convIncompleteIds.add(convId);
     }
   }
 
@@ -639,7 +713,43 @@ export async function buildPipelineSummary(options: BuildSummaryOptions): Promis
     return a.conversationId.localeCompare(b.conversationId);
   });
 
+  const convLevelMap = new Map<string, ConversationLevelBreakdownEntry>();
+  const bumpConvLevel = (
+    ids: Iterable<string>,
+    field: Exclude<keyof ConversationLevelBreakdownEntry, 'level'>,
+  ): void => {
+    for (const id of ids) {
+      const lvl = convLevelById.get(id)?.trim() || 'Khác';
+      const row = convLevelMap.get(lvl) ?? {
+        level: lvl,
+        created: 0,
+        published: 0,
+        publishedFacebook: 0,
+        publishedTikTok: 0,
+        readyToPublish: 0,
+        incomplete: 0,
+      };
+      row[field]++;
+      convLevelMap.set(lvl, row);
+    }
+  };
+  bumpConvLevel(convCreatedIds, 'created');
+  bumpConvLevel(convPublishedIds, 'published');
+  bumpConvLevel(convPublishedFbIds, 'publishedFacebook');
+  bumpConvLevel(convPublishedTtIds, 'publishedTikTok');
+  bumpConvLevel(convReadyMap.keys(), 'readyToPublish');
+  bumpConvLevel(convIncompleteIds, 'incomplete');
+  const convByLevel = Array.from(convLevelMap.values()).sort((a, b) => {
+    const idxA = CEFR_LEVEL_ORDER.indexOf(a.level);
+    const idxB = CEFR_LEVEL_ORDER.indexOf(b.level);
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return a.level.localeCompare(b.level);
+  });
+
   const conversations: ConversationPipelineSummaryData = {
+    byLevel: convByLevel,
     totalCreated: convCreatedIds.size,
     totalPublished: convPublishedIds.size,
     totalPublishedFacebook: convPublishedFbIds.size,
@@ -648,6 +758,194 @@ export async function buildPipelineSummary(options: BuildSummaryOptions): Promis
     totalIncomplete: convIncomplete,
     publishedVideos: convPublishedVideos,
     readyToPublishVideos: convReadyVideos,
+  };
+
+  // Scan Context-Driven Produced videos in output/produced/ & output/produced/published/
+  const prodRoot = getProducedRootDir(options.outputDir);
+  const [prodActiveJobs, prodArchivedJobs] = await Promise.all([
+    scanJobsInDir(prodRoot, false),
+    scanJobsInDir(path.join(prodRoot, PUBLISHED_SUBDIR), true),
+  ]);
+
+  const prodJobById = new Map<string, ScannedJob>();
+  for (const job of prodActiveJobs) {
+    prodJobById.set(job.vocabId, job);
+  }
+  for (const job of prodArchivedJobs) {
+    const existing = prodJobById.get(job.vocabId);
+    const existingPublished =
+      existing && (existing.state.status === 'published' || existing.state.youtube.status === 'published');
+    if (!existing || !existingPublished) {
+      prodJobById.set(job.vocabId, job);
+    }
+  }
+
+  const prodPublishedMap = new Map<string, ProducedSummaryEntry>();
+  const prodReadyMap = new Map<string, ProducedSummaryEntry>();
+  const prodCreatedIds = new Set<string>();
+  const prodPublishedIds = new Set<string>();
+  const prodPublishedFbIds = new Set<string>();
+  const prodPublishedTtIds = new Set<string>();
+  const prodGenreById = new Map<string, string>();
+  const prodIncompleteIds = new Set<string>();
+  let prodIncomplete = 0;
+
+  for (const job of prodJobById.values()) {
+    const { state, hasFinalVideo } = job;
+    const prodId = state.producedId ?? job.vocabId;
+    const genre = state.genre?.trim() || 'other';
+    prodGenreById.set(prodId, genre);
+
+    const ledgerEntry = ledgerById.get(prodId);
+    const fbLedgerEntry = fbLedgerById.get(prodId);
+    const ttLedgerEntry = ttLedgerById.get(prodId);
+
+    const isFbPublished =
+      state.facebook?.status === 'published' || fbLedgerEntry?.status === 'published';
+    const isTtPublished =
+      state.tiktok?.status === 'published' || ttLedgerEntry?.status === 'published';
+    if (isFbPublished) prodPublishedFbIds.add(prodId);
+    if (isTtPublished) prodPublishedTtIds.add(prodId);
+
+    const isPublished =
+      job.isArchived ||
+      state.status === 'published' ||
+      state.youtube.status === 'published' ||
+      ledgerEntry?.status === 'published';
+    const isCreated =
+      isPublished ||
+      isFbPublished ||
+      isTtPublished ||
+      (hasFinalVideo && (state.status === 'composed' || Boolean(state.finalVideoPath)));
+
+    if (isPublished) {
+      prodPublishedIds.add(prodId);
+      prodCreatedIds.add(prodId);
+      prodPublishedMap.set(prodId, {
+        producedId: prodId,
+        title: state.title || state.word || prodId,
+        genre,
+        narrativeMode: state.narrativeMode,
+        level: state.level,
+        durationSec: state.finalDurationSec,
+        scheduledLocal: ledgerEntry
+          ? `${ledgerEntry.localDate} ${ledgerEntry.localTime}`
+          : state.youtube.scheduledAt
+            ? formatDateTimeInTz(state.youtube.scheduledAt, timezone)
+            : undefined,
+        scheduledAtIso: ledgerEntry?.scheduledAtIso ?? state.youtube.scheduledAt,
+        publishedAt: state.youtube.publishedAt,
+        videoUrl: state.youtube.videoUrl ?? ledgerEntry?.videoUrl,
+        facebookStatus: isFbPublished ? 'published' : (state.facebook?.status ?? 'not_published'),
+        facebookScheduledLocal: fbLedgerEntry
+          ? `${fbLedgerEntry.localDate} ${fbLedgerEntry.localTime}`
+          : state.facebook?.scheduledAt
+            ? formatDateTimeInTz(state.facebook.scheduledAt, timezone)
+            : undefined,
+        facebookUrl: state.facebook?.videoUrl ?? fbLedgerEntry?.videoUrl,
+        tiktokStatus: isTtPublished ? 'published' : (state.tiktok?.status ?? 'not_published'),
+        tiktokScheduledLocal: ttLedgerEntry
+          ? `${ttLedgerEntry.localDate} ${ttLedgerEntry.localTime}`
+          : state.tiktok?.scheduledAt
+            ? formatDateTimeInTz(state.tiktok.scheduledAt, timezone)
+            : undefined,
+        tiktokUrl: state.tiktok?.videoUrl ?? ttLedgerEntry?.videoUrl,
+        updatedAt: state.updatedAt,
+      });
+    } else if (isCreated) {
+      prodCreatedIds.add(prodId);
+      prodReadyMap.set(prodId, {
+        producedId: prodId,
+        title: state.title || state.word || prodId,
+        genre,
+        narrativeMode: state.narrativeMode,
+        level: state.level,
+        durationSec: state.finalDurationSec,
+        updatedAt: state.updatedAt,
+      });
+    } else {
+      prodIncomplete++;
+      prodIncompleteIds.add(prodId);
+    }
+  }
+
+  for (const entry of ledger.entries) {
+    if (entry.status !== 'published' || !isProducedEntry(entry) || prodPublishedMap.has(entry.vocabId)) {
+      continue;
+    }
+    const inferredGenre = entry.vocabId.split('-')[1] || 'other';
+    prodGenreById.set(entry.vocabId, inferredGenre);
+    prodPublishedIds.add(entry.vocabId);
+    prodCreatedIds.add(entry.vocabId);
+    prodPublishedMap.set(entry.vocabId, {
+      producedId: entry.vocabId,
+      title: entry.word || entry.vocabId,
+      genre: inferredGenre,
+      scheduledLocal: `${entry.localDate} ${entry.localTime}`,
+      scheduledAtIso: entry.scheduledAtIso,
+      videoUrl: entry.videoUrl,
+    });
+  }
+
+  const prodPublishedVideos = Array.from(prodPublishedMap.values()).sort((a, b) => {
+    const keyA = a.scheduledAtIso ?? a.publishedAt ?? '';
+    const keyB = b.scheduledAtIso ?? b.publishedAt ?? '';
+    if (keyA !== keyB) return keyA.localeCompare(keyB);
+    return a.producedId.localeCompare(b.producedId);
+  });
+  const prodReadyVideos = Array.from(prodReadyMap.values()).sort((a, b) => {
+    const keyA = a.updatedAt ?? '';
+    const keyB = b.updatedAt ?? '';
+    if (keyA !== keyB) return keyB.localeCompare(keyA);
+    return a.producedId.localeCompare(b.producedId);
+  });
+
+  const GENRE_ORDER = ['daily-life', 'worklife', 'funny', 'philosophy'];
+  const prodGenreMap = new Map<string, ProducedGenreBreakdownEntry>();
+  const bumpProdGenre = (
+    ids: Iterable<string>,
+    field: Exclude<keyof ProducedGenreBreakdownEntry, 'genre'>,
+  ): void => {
+    for (const id of ids) {
+      const g = prodGenreById.get(id)?.trim() || 'other';
+      const row = prodGenreMap.get(g) ?? {
+        genre: g,
+        created: 0,
+        published: 0,
+        publishedFacebook: 0,
+        publishedTikTok: 0,
+        readyToPublish: 0,
+        incomplete: 0,
+      };
+      row[field]++;
+      prodGenreMap.set(g, row);
+    }
+  };
+  bumpProdGenre(prodCreatedIds, 'created');
+  bumpProdGenre(prodPublishedIds, 'published');
+  bumpProdGenre(prodPublishedFbIds, 'publishedFacebook');
+  bumpProdGenre(prodPublishedTtIds, 'publishedTikTok');
+  bumpProdGenre(prodReadyMap.keys(), 'readyToPublish');
+  bumpProdGenre(prodIncompleteIds, 'incomplete');
+  const prodByGenre = Array.from(prodGenreMap.values()).sort((a, b) => {
+    const idxA = GENRE_ORDER.indexOf(a.genre);
+    const idxB = GENRE_ORDER.indexOf(b.genre);
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return a.genre.localeCompare(b.genre);
+  });
+
+  const produced: ProducedPipelineSummaryData = {
+    byGenre: prodByGenre,
+    totalCreated: prodCreatedIds.size,
+    totalPublished: prodPublishedIds.size,
+    totalPublishedFacebook: prodPublishedFbIds.size,
+    totalPublishedTikTok: prodPublishedTtIds.size,
+    totalReadyToPublish: prodReadyVideos.length,
+    totalIncomplete: prodIncomplete,
+    publishedVideos: prodPublishedVideos,
+    readyToPublishVideos: prodReadyVideos,
   };
 
   return {
@@ -666,6 +964,7 @@ export async function buildPipelineSummary(options: BuildSummaryOptions): Promis
     publishedVideos,
     readyToPublishVideos,
     conversations,
+    produced,
   };
 }
 
@@ -697,14 +996,65 @@ export function formatSummaryMarkdown(data: PipelineSummaryData): string {
   }
   lines.push('');
 
+  const convOverview = data.conversations;
+  if (convOverview && (convOverview.totalCreated > 0 || convOverview.totalIncomplete > 0)) {
+    lines.push('## Tổng quan video hội thoại (Conversation)');
+    lines.push('');
+    lines.push('| Chỉ số | Số lượng |');
+    lines.push('| --- | ---: |');
+    lines.push(`| Số video hội thoại đã tạo (có \`final.mp4\`) | **${convOverview.totalCreated}** |`);
+    lines.push(`| Đã publish YouTube Shorts | **${convOverview.totalPublished}** |`);
+    lines.push(`| Đã publish Facebook Reels | **${convOverview.totalPublishedFacebook}** |`);
+    lines.push(`| Đã publish TikTok | **${convOverview.totalPublishedTikTok}** |`);
+    lines.push(`| Đã tạo, chờ publish | **${convOverview.totalReadyToPublish}** |`);
+    if (convOverview.totalIncomplete > 0) {
+      lines.push(`| Job hội thoại đang dở / lỗi | **${convOverview.totalIncomplete}** |`);
+    }
+    lines.push('');
+  }
+
   if (data.byLevel.length > 0) {
-    lines.push('## Tiến độ theo trình độ (CEFR)');
+    lines.push('## Video từ vựng (Vocab) theo trình độ (CEFR)');
     lines.push('');
     lines.push('| Level | Tổng cần tạo | Đã tạo | Đã publish | Còn lại |');
     lines.push('| --- | ---: | ---: | ---: | ---: |');
     for (const row of data.byLevel) {
       lines.push(`| ${row.level} | ${row.total} | ${row.created} | ${row.published} | ${row.remaining} |`);
     }
+    lines.push('');
+  }
+
+  const convTop = data.conversations;
+  if (convTop && convTop.byLevel.length > 0) {
+    lines.push('## Video hội thoại (Conversation) theo trình độ (CEFR)');
+    lines.push('');
+    lines.push('| Level | Đã tạo | YouTube | Facebook | TikTok | Chờ publish | Đang dở / lỗi |');
+    lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+    for (const row of convTop.byLevel) {
+      lines.push(
+        `| ${row.level} | ${row.created} | ${row.published} | ${row.publishedFacebook} | ${row.publishedTikTok} | ${row.readyToPublish} | ${row.incomplete} |`,
+      );
+    }
+    lines.push(
+      `| **Tổng** | **${convTop.totalCreated}** | **${convTop.totalPublished}** | **${convTop.totalPublishedFacebook}** | **${convTop.totalPublishedTikTok}** | **${convTop.totalReadyToPublish}** | **${convTop.totalIncomplete}** |`,
+    );
+    lines.push('');
+  }
+
+  const prodTop = data.produced;
+  if (prodTop && (prodTop.totalCreated > 0 || prodTop.totalIncomplete > 0)) {
+    lines.push('## Video Producer theo thể loại (Context-Driven)');
+    lines.push('');
+    lines.push('| Thể loại | Đã tạo | YouTube | Facebook | TikTok | Chờ publish | Đang dở / lỗi |');
+    lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+    for (const row of prodTop.byGenre) {
+      lines.push(
+        `| \`${row.genre}\` | ${row.created} | ${row.published} | ${row.publishedFacebook} | ${row.publishedTikTok} | ${row.readyToPublish} | ${row.incomplete} |`,
+      );
+    }
+    lines.push(
+      `| **Tổng** | **${prodTop.totalCreated}** | **${prodTop.totalPublished}** | **${prodTop.totalPublishedFacebook}** | **${prodTop.totalPublishedTikTok}** | **${prodTop.totalReadyToPublish}** | **${prodTop.totalIncomplete}** |`,
+    );
     lines.push('');
   }
 
@@ -782,18 +1132,6 @@ export function formatSummaryMarkdown(data: PipelineSummaryData): string {
     lines.push('');
     lines.push('## Daily Conversation Videos');
     lines.push('');
-    lines.push('| Chỉ số | Số lượng |');
-    lines.push('| --- | ---: |');
-    lines.push(`| Số video hội thoại đã tạo (có \`final.mp4\`) | **${conv.totalCreated}** |`);
-    lines.push(`| Đã publish YouTube Shorts | **${conv.totalPublished}** |`);
-    lines.push(`| Đã publish Facebook Reels | **${conv.totalPublishedFacebook}** |`);
-    lines.push(`| Đã publish TikTok | **${conv.totalPublishedTikTok}** |`);
-    lines.push(`| Đã tạo, chờ publish | **${conv.totalReadyToPublish}** |`);
-    if (conv.totalIncomplete > 0) {
-      lines.push(`| Job hội thoại đang dở / lỗi | **${conv.totalIncomplete}** |`);
-    }
-    lines.push('');
-
     if (conv.readyToPublishVideos.length > 0) {
       lines.push(`### Hội thoại đã tạo, chờ publish (${conv.readyToPublishVideos.length})`);
       lines.push('');
@@ -832,6 +1170,56 @@ export function formatSummaryMarkdown(data: PipelineSummaryData): string {
             : '-';
         lines.push(
           `| ${idx + 1} | **${escapeMdCell(item.title)}** | ${escapeMdCell(item.level)} | ${escapeMdCell(item.vocabWords.join(', '))} | ${escapeMdCell(timeStr)} | ${ytCell} | ${fbCell} | ${ttCell} | \`${item.conversationId}\` |`,
+        );
+      });
+      lines.push('');
+    }
+  }
+
+  const prod = data.produced;
+  if (prod && (prod.totalCreated > 0 || prod.totalIncomplete > 0)) {
+    lines.push('---');
+    lines.push('');
+    lines.push('## Video Producer (Context-Driven)');
+    lines.push('');
+    if (prod.readyToPublishVideos.length > 0) {
+      lines.push(`### Video Producer đã tạo, chờ publish (${prod.readyToPublishVideos.length})`);
+      lines.push('');
+      lines.push('| # | Tiêu đề | Thể loại | Mode | Level | Thời lượng | Produced ID |');
+      lines.push('| ---: | --- | --- | --- | --- | ---: | --- |');
+      prod.readyToPublishVideos.forEach((item, idx) => {
+        const dur = item.durationSec ? `${item.durationSec.toFixed(1)}s` : '-';
+        lines.push(
+          `| ${idx + 1} | **${escapeMdCell(item.title)}** | \`${escapeMdCell(item.genre)}\` | ${escapeMdCell(item.narrativeMode)} | ${escapeMdCell(item.level)} | ${dur} | \`${item.producedId}\` |`,
+        );
+      });
+      lines.push('');
+    }
+
+    if (prod.publishedVideos.length > 0) {
+      lines.push(`### Video Producer đã publish (${prod.publishedVideos.length})`);
+      lines.push('');
+      lines.push('| # | Tiêu đề | Thể loại | Lịch đăng | YouTube | Facebook | TikTok | Produced ID |');
+      lines.push('| ---: | --- | --- | --- | --- | --- | --- | --- |');
+      prod.publishedVideos.forEach((item, idx) => {
+        const timeStr =
+          item.scheduledLocal ??
+          (item.publishedAt ? formatDateTimeInTz(item.publishedAt, data.timezone) : '-');
+        const ytCell = item.videoUrl ? `[Shorts](${item.videoUrl})` : '-';
+        const fbCell =
+          item.facebookStatus === 'published'
+            ? item.facebookUrl
+              ? `[Reels](${item.facebookUrl})${item.facebookScheduledLocal ? ` (${item.facebookScheduledLocal})` : ''}`
+              : `✓${item.facebookScheduledLocal ? ` (${item.facebookScheduledLocal})` : ''}`
+            : '-';
+        const ttCell =
+          item.tiktokStatus === 'published'
+            ? item.tiktokUrl
+              ? `[TikTok](${item.tiktokUrl})${item.tiktokScheduledLocal ? ` (${item.tiktokScheduledLocal})` : ''}`
+              : `✓${item.tiktokScheduledLocal ? ` (${item.tiktokScheduledLocal})` : ''}`
+            : '-';
+        lines.push(
+          `| ${idx + 1} | **${escapeMdCell(item.title)}** | \`${escapeMdCell(item.genre)}\` | ${escapeMdCell(timeStr)} | ${ytCell} | ${fbCell} | ${ttCell} | \`${item.producedId}\` |`,
         );
       });
       lines.push('');

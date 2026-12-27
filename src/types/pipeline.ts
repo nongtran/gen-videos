@@ -61,12 +61,25 @@ export interface Storyboard {
 
 export type ArtifactStatus = 'pending' | 'completed' | 'failed';
 
-export type ClipProviderType = 'local-image' | 'gemini-image' | 'google-flow' | 'mock';
+export type ClipProviderType = 'stickman' | 'local-image' | 'gemini-image' | 'google-flow' | 'mock';
+
+export type VisualStyleType =
+  | 'auto'
+  | '2d-animation'
+  | 'b1-minimal'
+  | 'b2-colorful'
+  | 'b9-whiteboard'
+  | 'b10-slice-of-life'
+  | 'a1-classic'
+  | 'a4-cozy'
+  | 'photo';
+
+export type StickmanBgMode = 'procedural' | 'ai-plate';
 
 export type KenBurnsMotionPreset = 'dolly-in' | 'pan-right' | 'pan-left' | 'pull-back';
 
 export interface ClipArtifact {
-  sceneIndex: 1 | 2 | 3;
+  sceneIndex: number;
   status: ArtifactStatus;
   filePath?: string;
   imagePath?: string;
@@ -110,17 +123,24 @@ export interface YouTubePublishState extends PlatformPublishState {
   playlistName?: string;
 }
 
-export type ContentFormat = 'vocab' | 'daily-conversation';
+export type ContentFormat = 'vocab' | 'daily-conversation' | 'produced';
+
+export type NarrativeMode = 'monologue' | 'dialogue';
 
 export interface JobState {
   vocabId: string;
   conversationId?: string;
+  producedId?: string;
   format?: ContentFormat;
+  genre?: string;
+  narrativeMode?: NarrativeMode;
   title?: string;
   level?: CEFRLevel;
   vocabWords?: string[];
+  context?: string;
   word: string;
   status: 'planned' | 'in_progress' | 'composed' | 'published' | 'failed';
+  briefPath?: string;
   storyboardPath?: string;
   metadataPath?: string;
   clips: ClipArtifact[];
@@ -132,9 +152,12 @@ export interface JobState {
     scene3?: string;
     turns?: string[];
     recap?: string;
+    beats?: string[];
+    outro?: string;
   };
   finalVideoPath?: string;
   finalDurationSec?: number;
+  previewSheetPath?: string;
   youtube: YouTubePublishState;
   facebook?: PlatformPublishState;
   tiktok?: PlatformPublishState;

@@ -9,9 +9,25 @@ CEFRLevel = Literal["A1", "A2", "B1", "B2", "C1"]
 JourneyTheme = Literal["emerald", "indigo", "sky", "amber", "rose", "violet"]
 SceneRole = Literal["hook", "example", "tip"]
 SpeakerId = Literal["A", "B"]
+ProducerSpeakerId = Literal["A", "B", "N"]
 ConversationSceneRole = Literal["establishing", "speaker-a", "speaker-b", "wrap-up"]
+NarrativeMode = Literal["monologue", "dialogue"]
+OverlayStyleType = Literal["learning-card", "punchy-comedy", "cinematic-philosophy"]
+ProducerPromptSource = Literal["gemini", "template", "agent-brief"]
 ArtifactStatus = Literal["pending", "completed", "failed"]
-ClipProviderType = Literal["local-image", "gemini-image", "google-flow", "mock"]
+ClipProviderType = Literal["stickman", "local-image", "gemini-image", "google-flow", "mock"]
+VisualStyleType = Literal[
+    "auto",
+    "2d-animation",
+    "b1-minimal",
+    "b2-colorful",
+    "b9-whiteboard",
+    "b10-slice-of-life",
+    "a1-classic",
+    "a4-cozy",
+    "photo",
+]
+StickmanBgMode = Literal["procedural", "ai-plate"]
 KenBurnsMotionPreset = Literal["dolly-in", "pan-right", "pan-left", "pull-back"]
 VideoEncoderType = Literal["libx264", "videotoolbox"]
 ComposeModeType = Literal["standard", "single-pass"]
@@ -92,6 +108,8 @@ class ScenePlan(CamelModel):
     tts_max_duration_sec: float = Field(alias="ttsMaxDurationSec")
     tts_text: str = Field(alias="ttsText")
     flow_prompt: str = Field(alias="flowPrompt")
+    stickman_action: str | None = Field(default=None, alias="stickmanAction")
+    stickman_prop: str | None = Field(default=None, alias="stickmanProp")
 
 
 class YouTubeMetadata(CamelModel):
@@ -122,6 +140,7 @@ class Storyboard(CamelModel):
     total_duration_sec: Literal[20] = Field(default=20, alias="totalDurationSec")
     crossfade_sec: float = Field(default=0.3, alias="crossfadeSec")
     aspect_ratio: Literal["9:16"] = Field(default="9:16", alias="aspectRatio")
+    visual_style: VisualStyleType = Field(default="auto", alias="visualStyle")
     prompt_source: Literal["gemini", "template"] = Field(alias="promptSource")
     character_anchor: str = Field(alias="characterAnchor")
     scenes: list[ScenePlan] = Field(min_length=3, max_length=3)
@@ -130,7 +149,7 @@ class Storyboard(CamelModel):
 
 
 class ClipArtifact(CamelModel):
-    scene_index: int = Field(ge=1, le=4, alias="sceneIndex")
+    scene_index: int = Field(ge=1, le=6, alias="sceneIndex")
     status: ArtifactStatus = "pending"
     file_path: str | None = Field(default=None, alias="filePath")
     image_path: str | None = Field(default=None, alias="imagePath")
@@ -182,6 +201,7 @@ class JobState(CamelModel):
     overlay_paths: RenderedOverlays | None = Field(default=None, alias="overlayPaths")
     final_video_path: str | None = Field(default=None, alias="finalVideoPath")
     final_duration_sec: float | None = Field(default=None, alias="finalDurationSec")
+    preview_sheet_path: str | None = Field(default=None, alias="previewSheetPath")
     youtube: YouTubePublishState = Field(default_factory=YouTubePublishState)
     facebook: PlatformPublishState | None = None
     tiktok: PlatformPublishState | None = None
@@ -190,7 +210,7 @@ class JobState(CamelModel):
 
 
 class SpeakerProfile(CamelModel):
-    id: SpeakerId
+    id: ProducerSpeakerId
     name: str
     gender: Literal["female", "male"]
     role: str = ""
@@ -219,6 +239,8 @@ class ConversationTurn(CamelModel):
     vocab_id_used: str | None = Field(default=None, alias="vocabIdUsed")
     scene_index: int = Field(ge=1, le=4, alias="sceneIndex")
     emotion: str = "natural"
+    stickman_action: str | None = Field(default=None, alias="stickmanAction")
+    stickman_prop: str | None = Field(default=None, alias="stickmanProp")
     start_sec: float = Field(default=0.0, alias="startSec")
     end_sec: float = Field(default=0.0, alias="endSec")
     tts_duration_sec: float = Field(default=0.0, alias="ttsDurationSec")
@@ -255,6 +277,7 @@ class ConversationStoryboard(CamelModel):
     total_duration_sec: float = Field(default=36.0, alias="totalDurationSec")
     crossfade_sec: float = Field(default=0.3, alias="crossfadeSec")
     aspect_ratio: Literal["9:16"] = Field(default="9:16", alias="aspectRatio")
+    visual_style: VisualStyleType = Field(default="auto", alias="visualStyle")
     prompt_source: Literal["gemini", "template"] = Field(alias="promptSource")
     character_anchor: str = Field(alias="characterAnchor")
     youtube: YouTubeMetadata
@@ -295,6 +318,152 @@ class ConversationJobState(CamelModel):
     overlay_paths: ConversationRenderedOverlays | None = Field(default=None, alias="overlayPaths")
     final_video_path: str | None = Field(default=None, alias="finalVideoPath")
     final_duration_sec: float | None = Field(default=None, alias="finalDurationSec")
+    preview_sheet_path: str | None = Field(default=None, alias="previewSheetPath")
+    youtube: YouTubePublishState = Field(default_factory=YouTubePublishState)
+    facebook: PlatformPublishState | None = None
+    tiktok: PlatformPublishState | None = None
+    updated_at: str = Field(alias="updatedAt")
+    last_error: str | None = Field(default=None, alias="lastError")
+
+
+class KeyPhrase(CamelModel):
+    phrase: str = Field(min_length=1)
+    ipa: str = ""
+    meaning_vi: str = Field(alias="meaningVi", min_length=1)
+    note: str = ""
+
+
+class ProducedBeat(CamelModel):
+    beat_index: int = Field(ge=1, alias="beatIndex")
+    speaker_id: ProducerSpeakerId = Field(default="N", alias="speakerId")
+    text_en: str = Field(min_length=2, alias="textEn")
+    text_vi: str = Field(min_length=2, alias="textVi")
+    highlight_phrase: str | None = Field(default=None, alias="highlightPhrase")
+    badge_text: str | None = Field(default=None, alias="badgeText")
+    scene_index: int = Field(default=1, ge=1, le=6, alias="sceneIndex")
+    emotion: str = "natural"
+    stickman_action: str | None = Field(default=None, alias="stickmanAction")
+    stickman_prop: str | None = Field(default=None, alias="stickmanProp")
+    pause_before_sec: float = Field(default=0.0, ge=0.0, le=2.0, alias="pauseBeforeSec")
+    start_sec: float = Field(default=0.0, alias="startSec")
+    end_sec: float = Field(default=0.0, alias="endSec")
+    tts_duration_sec: float = Field(default=0.0, alias="ttsDurationSec")
+
+
+class ProducedScenePlan(CamelModel):
+    scene_index: int = Field(ge=1, le=6, alias="sceneIndex")
+    role: str = "scene"
+    timeline_start_sec: float = Field(default=0.0, alias="timelineStartSec")
+    timeline_end_sec: float = Field(default=0.0, alias="timelineEndSec")
+    clip_trim_duration_sec: float = Field(default=0.0, alias="clipTrimDurationSec")
+    flow_prompt: str = Field(min_length=10, alias="flowPrompt")
+
+
+class ProducerBrief(CamelModel):
+    genre: str = Field(min_length=1)
+    mode: NarrativeMode | Literal["auto"] = "auto"
+    level: CEFRLevel = "B1"
+    context: str = Field(min_length=3)
+    slug: str | None = None
+    title_en: str | None = Field(default=None, alias="titleEn")
+    title_vi: str | None = Field(default=None, alias="titleVi")
+    hook_tag: str | None = Field(default=None, alias="hookTag")
+    setting: str | None = None
+    character_anchor: str | None = Field(default=None, alias="characterAnchor")
+    visual_style: VisualStyleType = Field(default="auto", alias="visualStyle")
+    cast_accessories: dict[str, str] = Field(default_factory=dict, alias="castAccessories")
+    speakers: list[SpeakerProfile] | None = None
+    key_phrases: list[KeyPhrase] = Field(default_factory=list, alias="keyPhrases")
+    beats: list[ProducedBeat] = Field(default_factory=list)
+    scenes: list[ProducedScenePlan] = Field(default_factory=list)
+    outro_title: str | None = Field(default=None, alias="outroTitle")
+    outro_body_en: str | None = Field(default=None, alias="outroBodyEn")
+    outro_body_vi: str | None = Field(default=None, alias="outroBodyVi")
+    outro_tts_text: str | None = Field(default=None, alias="outroTtsText")
+    cta_text: str | None = Field(default=None, alias="ctaText")
+    hashtags: list[str] = Field(default_factory=list)
+
+
+class ProducedStoryboard(CamelModel):
+    produced_id: str = Field(alias="producedId")
+    format: Literal["produced"] = "produced"
+    genre: str = Field(min_length=1)
+    genre_label_en: str = Field(alias="genreLabelEn")
+    genre_label_vi: str = Field(alias="genreLabelVi")
+    narrative_mode: NarrativeMode = Field(alias="narrativeMode")
+    overlay_style: OverlayStyleType = Field(alias="overlayStyle")
+    level: CEFRLevel = "B1"
+    context: str
+    title_en: str = Field(alias="titleEn")
+    title_vi: str = Field(alias="titleVi")
+    hook_tag: str = Field(default="", alias="hookTag")
+    setting: str
+    emoji: str
+    theme: JourneyTheme
+    palette: ThemePalette
+    speakers: list[SpeakerProfile] = Field(min_length=1, max_length=2)
+    key_phrases: list[KeyPhrase] = Field(default_factory=list, alias="keyPhrases")
+    beats: list[ProducedBeat] = Field(min_length=3, max_length=10)
+    scenes: list[ProducedScenePlan] = Field(min_length=3, max_length=6)
+    outro_title: str | None = Field(default=None, alias="outroTitle")
+    outro_body_en: str | None = Field(default=None, alias="outroBodyEn")
+    outro_body_vi: str | None = Field(default=None, alias="outroBodyVi")
+    outro_tts_text: str | None = Field(default=None, alias="outroTtsText")
+    cta_text: str | None = Field(default=None, alias="ctaText")
+    outro_start_sec: float = Field(default=0.0, alias="outroStartSec")
+    outro_duration_sec: float = Field(default=0.0, alias="outroDurationSec")
+    ambient_volume: float = Field(default=0.14, alias="ambientVolume")
+    tts_speed: float = Field(default=0.94, alias="ttsSpeed")
+    beat_gap_sec: float = Field(default=0.36, alias="beatGapSec")
+    total_duration_sec: float = Field(default=34.0, alias="totalDurationSec")
+    crossfade_sec: float = Field(default=0.3, alias="crossfadeSec")
+    aspect_ratio: Literal["9:16"] = Field(default="9:16", alias="aspectRatio")
+    visual_style: VisualStyleType = Field(default="auto", alias="visualStyle")
+    prompt_source: ProducerPromptSource = Field(alias="promptSource")
+    character_anchor: str = Field(alias="characterAnchor")
+    cast_accessories: dict[str, str] = Field(default_factory=dict, alias="castAccessories")
+    youtube: YouTubeMetadata
+    created_at: str = Field(alias="createdAt")
+
+
+class ProducedTtsArtifact(CamelModel):
+    key: str
+    beat_index: int | None = Field(default=None, alias="beatIndex")
+    speaker_id: ProducerSpeakerId = Field(alias="speakerId")
+    status: ArtifactStatus = "pending"
+    file_path: str | None = Field(default=None, alias="filePath")
+    duration_sec: float | None = Field(default=None, alias="durationSec")
+    voice: str | None = None
+    rate_used: str | None = Field(default=None, alias="rateUsed")
+    updated_at: str | None = Field(default=None, alias="updatedAt")
+
+
+class ProducedRenderedOverlays(CamelModel):
+    header: str
+    beats: list[str] = Field(default_factory=list)
+    outro: str | None = None
+
+
+class ProducedJobState(CamelModel):
+    produced_id: str = Field(alias="producedId")
+    vocab_id: str = Field(alias="vocabId")
+    format: Literal["produced"] = "produced"
+    genre: str
+    narrative_mode: NarrativeMode = Field(alias="narrativeMode")
+    title: str
+    word: str
+    level: CEFRLevel = "B1"
+    context: str = ""
+    status: Literal["planned", "in_progress", "composed", "published", "failed"] = "planned"
+    brief_path: str | None = Field(default=None, alias="briefPath")
+    storyboard_path: str | None = Field(default=None, alias="storyboardPath")
+    metadata_path: str | None = Field(default=None, alias="metadataPath")
+    clips: list[ClipArtifact] = Field(default_factory=list)
+    tts: list[ProducedTtsArtifact] = Field(default_factory=list)
+    overlay_paths: ProducedRenderedOverlays | None = Field(default=None, alias="overlayPaths")
+    final_video_path: str | None = Field(default=None, alias="finalVideoPath")
+    final_duration_sec: float | None = Field(default=None, alias="finalDurationSec")
+    preview_sheet_path: str | None = Field(default=None, alias="previewSheetPath")
     youtube: YouTubePublishState = Field(default_factory=YouTubePublishState)
     facebook: PlatformPublishState | None = None
     tiktok: PlatformPublishState | None = None

@@ -1,8 +1,8 @@
 # English Video — Automated 9:16 20s Vocab Spotlight & YouTube Shorts Pipeline
 
-An automated TypeScript pipeline that transforms 478 English vocabulary entries from `learn-english/src/data/generated` into **20-second vertical 9:16 (`1080x1920`) short videos**—running **locally at zero cost on Apple Silicon (`mflux` Z-Image-Turbo + FFmpeg Ken Burns camera motion)** without needing Google Flow—complete with **US Neural TTS narration**, **crisp English–Vietnamese bilingual subtitles + IPA**, and **automated YouTube Shorts scheduling via YouTube Studio**.
+An automated TypeScript + Python pipeline that transforms English vocabulary, daily conversations, and multi-genre topics into **9:16 (`1080x1920`) animated Stickman short videos**—modeled on [`doorlessai/stickman-video-director`](https://github.com/doorlessai/stickman-video-director) and running **locally at zero cost (~5–8s/video via Node `@napi-rs/canvas` 2-bone IK stickman animation + Kokoro US Neural TTS RMS lip-sync + curated CC0 Foley SFX + FFmpeg VideoToolbox)**—complete with **style-native English–Vietnamese bilingual subtitles + IPA**, **automatic 3×3 `preview-sheet.png` visual QA**, and **automated YouTube Shorts / Facebook Reels / TikTok scheduling**.
 
-You can also switch seamlessly between clip providers at any time via `--provider <local-image|gemini-image|flow|mock>`.
+You can switch providers and styles at any time via `--provider <stickman|local-image|gemini-image|flow|mock>` and `--style <auto|b1-minimal|b2-colorful|b9-whiteboard|b10-slice-of-life|a1-classic|a4-cozy|photo>`.
 
 ## Prerequisites
 
@@ -84,9 +84,12 @@ npm run cli -- generate --level B2 --limit 3 --publish
 # Or invoke the Python CLI directly
 npm run py:generate -- --word boundary
 
-# Switch providers anytime (local-image | gemini-image | flow | mock)
-npm run cli -- generate --word boundary --provider gemini-image
-npm run cli -- generate --word boundary --provider flow
+# Switch providers or stickman styles anytime
+npm run cli -- generate --word boundary --style b9-whiteboard
+npm run cli -- produce generate --genre funny --context "Monday standup" --style b1-minimal
+npm run cli -- produce generate --genre philosophy --context "Quiet growth" --style b10-slice-of-life
+npm run cli -- conversation generate --level B2 --limit 1 --style b2-colorful --bg-mode ai-plate
+npm run cli -- generate --word boundary --provider local-image --style a4-cozy
 
 # Re-compose subtitles / FFmpeg only using 3 existing clips (2.4x faster via Python + VideoToolbox)
 npm run cli -- compose --word boundary

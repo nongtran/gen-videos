@@ -52,6 +52,9 @@ export interface PythonGenerateArgs {
   vocabIds: string[];
   config: AppConfig;
   provider: ClipProviderType;
+  visualStyle?: string;
+  bgMode?: string;
+  noSfx?: boolean;
   mockFlow?: boolean;
   mockTts?: boolean;
   useGeminiPrompts?: boolean;
@@ -80,6 +83,9 @@ export async function runPythonGenerateBatch(opts: PythonGenerateArgs): Promise<
     opts.config.outputDir,
   ];
 
+  if (opts.visualStyle) args.push('--style', opts.visualStyle);
+  if (opts.bgMode) args.push('--bg-mode', opts.bgMode);
+  if (opts.noSfx) args.push('--no-sfx');
   if (opts.mockFlow) args.push('--mock-flow');
   if (opts.mockTts) args.push('--mock-tts');
   if (opts.useGeminiPrompts === false) args.push('--no-ai-prompts');
@@ -139,6 +145,28 @@ export async function runPythonConversationCommand(
 
   const args: string[] = [
     'conversation',
+    subcommand,
+    ...extraArgs,
+    '--output-dir',
+    config.outputDir,
+  ];
+  return runPythonSubprocess(args);
+}
+
+export async function runPythonProduceCommand(
+  subcommand: 'genres' | 'list' | 'plan' | 'generate' | 'compose',
+  extraArgs: string[],
+  config: AppConfig,
+): Promise<number> {
+  if (!(await isPythonPipelineAvailable())) {
+    throw new Error(
+      `Python pipeline binary not found at ${getPythonCliPath()}.\n` +
+        `Install once with: uv sync --directory py_pipeline --python 3.12 --extra dev`,
+    );
+  }
+
+  const args: string[] = [
+    'produce',
     subcommand,
     ...extraArgs,
     '--output-dir',

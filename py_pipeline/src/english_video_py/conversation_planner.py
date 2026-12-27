@@ -18,8 +18,10 @@ from english_video_py.models import (
     ConversationTurn,
     ConversationVocabRef,
     SpeakerProfile,
+    VisualStyleType,
     YouTubeMetadata,
 )
+from english_video_py.stickman.styles import resolve_visual_style
 from english_video_py.planner import (
     NO_TEXT_NO_SPEECH_DIRECTIVE,
     SAFETY_SUFFIX,
@@ -179,16 +181,16 @@ def build_recap_tts_text(vocab_refs: list[ConversationVocabRef]) -> str:
 def build_conversation_youtube_metadata(
     *,
     pack: VocabGroupPack,
-    title_vi: str,
+    title_en: str,
     turns: list[ConversationTurn],
     speakers: list[SpeakerProfile],
     playlist_prefix: str = "Daily Conversation",
 ) -> YouTubeMetadata:
     speaker_names = {s.id: s.name for s in speakers}
     n_words = len(pack.items)
-    title = f"{title_vi} — Học {n_words} từ {pack.level} qua hội thoại #shorts"
+    title = f"{title_en} — {n_words} {pack.level} Words in Real Daily Conversation #shorts"
     if len(title) > 100:
-        title = f"{title_vi[:55].rstrip()} ({pack.level} Hội thoại) #shorts"[:100]
+        title = f"{title_en[:58].rstrip()} ({pack.level} Daily Conversation) #shorts"[:100]
 
     topic_tag = _sanitize_hashtag(pack.topic)
     word_tags = [_sanitize_hashtag(item.word) for item in pack.items[:4]]
@@ -208,7 +210,7 @@ def build_conversation_youtube_metadata(
             hashtags.append(tag)
 
     lines: list[str] = [
-        f"💬 Hội thoại tiếng Anh thực tế ({pack.level}) — {title_vi}",
+        f"💬 Daily Conversation ({pack.level}) — {title_en}",
         f"📚 Chủ đề: {pack.topic}",
         "",
         "📝 Từ vựng trong hội thoại:",
@@ -440,9 +442,10 @@ def build_template_conversation_storyboard(
         )
 
     character_anchor = (
-        f"Two relatable young adults: {sp_a.name}, a 27-year-old woman in smart-casual olive jacket over cream top, "
-        f"and {sp_b.name}, a 29-year-old man in navy overshirt over white tee, chatting naturally in {archetype.environment} "
-        "with warm golden-hour natural lighting"
+        f"Strictly two cute, expressive 2D slice-of-life anime young adults with clean natural faces (no nose ring, no septum ring, no facial piercings): "
+        f"{sp_a.name}, a cute 27-year-old woman with dark-brown hair in a soft olive jacket over a cream knit top, "
+        f"and {sp_b.name}, a cute friendly 29-year-old man with neat dark hair in a navy overshirt over a white t-shirt, "
+        f"chatting warmly in {archetype.environment} with luminous Studio Ghibli / modern webtoon pastel cel-shading"
     )
     raw_setting = pack.story_setting.strip()
     setting = raw_setting if (raw_setting and raw_setting.isascii()) else archetype.environment
@@ -452,16 +455,16 @@ def build_template_conversation_storyboard(
             sceneIndex=1,
             role="establishing",
             flowPrompt=(
-                f"Scene 1 (Establishing Two-Shot): Medium two-shot of {character_anchor}. "
+                f"Scene 1 (Establishing Two-Shot): Cozy 2D anime medium two-shot of {character_anchor}. "
                 f"Both are seated comfortably across from each other starting an engaging everyday conversation about {pack.topic}. "
-                f"{NO_TEXT_NO_SPEECH_DIRECTIVE}"
+                f"Strictly two characters, no extra people. {NO_TEXT_NO_SPEECH_DIRECTIVE}"
             ),
         ),
         ConversationScenePlan(
             sceneIndex=2,
             role="speaker-a",
             flowPrompt=(
-                f"Scene 2 (Over-the-Shoulder Speaker A): Warm over-the-shoulder medium close-up focused on {sp_a.name} "
+                f"Scene 2 (Over-the-Shoulder Speaker A): Warm 2D anime medium close-up focused on {sp_a.name} "
                 f"from {character_anchor}, gesturing expressively with an engaging smile while listening and reacting in {setting}. "
                 f"{NO_TEXT_NO_SPEECH_DIRECTIVE}"
             ),
@@ -470,8 +473,8 @@ def build_template_conversation_storyboard(
             sceneIndex=3,
             role="speaker-b",
             flowPrompt=(
-                f"Scene 3 (Reverse Over-the-Shoulder Speaker B): Reverse over-the-shoulder medium close-up focused on {sp_b.name} "
-                f"from {character_anchor}, leaning slightly forward with a thoughtful, relatable expression in {setting}. "
+                f"Scene 3 (Reverse Over-the-Shoulder Speaker B): Warm 2D anime medium close-up focused on {sp_b.name} "
+                f"from {character_anchor}, leaning slightly forward with a thoughtful, friendly expression in {setting}. "
                 f"{NO_TEXT_NO_SPEECH_DIRECTIVE}"
             ),
         ),
@@ -479,15 +482,15 @@ def build_template_conversation_storyboard(
             sceneIndex=4,
             role="wrap-up",
             flowPrompt=(
-                f"Scene 4 (Warm Wrap-Up Two-Shot): Warm medium two-shot of {character_anchor} smiling relaxedly together "
-                f"as their friendly conversation concludes in soft golden light in {setting}. "
+                f"Scene 4 (Warm Wrap-Up Two-Shot): Warm 2D anime medium two-shot of {character_anchor} smiling relaxedly together "
+                f"as their friendly conversation concludes in soft golden light in {setting}. Strictly two characters, no extra people. "
                 f"{NO_TEXT_NO_SPEECH_DIRECTIVE}"
             ),
         ),
     ]
 
     title_vi = f"Hội thoại thực tế: {pack.topic}"[:52]
-    title_en = f"Daily Conversation: {pack.topic}"
+    title_en = pack.topic[:52]
     recap_tts = build_recap_tts_text(vocab_refs)
     effective_prefix = playlist_prefix or (config.conv_playlist_prefix if config else "Daily Conversation")
 
@@ -512,7 +515,7 @@ def build_template_conversation_storyboard(
         characterAnchor=character_anchor,
         youtube=build_conversation_youtube_metadata(
             pack=pack,
-            title_vi=title_vi,
+            title_en=title_en,
             turns=turns,
             speakers=speakers,
             playlist_prefix=effective_prefix,
@@ -619,13 +622,13 @@ def enhance_conversation_with_gemini(
                 "4. EVERY target vocabulary word MUST appear naturally at least once (exact form or natural English inflection).",
                 "5. CRITICAL: Use AT MOST ONE target vocabulary word per turn so the on-screen Dialogue Card stays clean. Spread the target words across different turns, with 1-3 natural reaction/setup turns.",
                 "6. Provide natural, conversational Vietnamese translations (textVi) — NOT stiff word-for-word translations.",
-                "7. Provide a catchy Vietnamese hook title (titleVi, max 48 characters) that makes viewers curious in 1 second.",
-                "8. Provide 4 cohesive, photorealistic 9:16 visual scene prompts sharing the EXACT same two characters, outfits, lighting, and location:",
-                "   - scene1Prompt: Medium establishing two-shot of both characters starting the conversation.",
-                f"   - scene2Prompt: Over-the-shoulder medium close-up focused on {sp_a.name} reacting/speaking.",
-                f"   - scene3Prompt: Reverse over-the-shoulder medium close-up focused on {sp_b.name} responding.",
-                "   - scene4Prompt: Warm medium two-shot of both characters smiling/wrapping up.",
-                "9. Visual prompts must be purely visual still-photography descriptions: NEVER mention audio, talking, lip-sync, subtitles, or text/logos.",
+                "7. Provide a catchy, punchy English hook title (titleEn, max 46 characters) displayed on-screen in the video header, plus its Vietnamese equivalent (titleVi).",
+                "8. Provide 4 cohesive, cute modern 2D animation / slice-of-life anime 9:16 visual scene prompts (Studio Ghibli / contemporary webtoon style, clean natural faces with NO nose rings and NO facial piercings) sharing the EXACT same two characters, hairstyles, outfits, lighting, and location:",
+                "   - scene1Prompt: Medium establishing two-shot of strictly both characters (no extra people) starting the conversation.",
+                f"   - scene2Prompt: Warm 2D anime medium close-up focused on {sp_a.name} reacting/speaking.",
+                f"   - scene3Prompt: Warm 2D anime medium close-up focused on {sp_b.name} responding.",
+                "   - scene4Prompt: Warm 2D anime medium two-shot of strictly both characters (no extra people) smiling/wrapping up.",
+                "9. Visual prompts must be purely visual 2D illustration descriptions: NEVER mention audio, talking, lip-sync, speech bubbles, subtitles, or text/logos.",
                 "10. Return ONLY valid JSON matching the exact schema:",
                 '{ "titleEn": string, "titleVi": string, "setting": string, "characterAnchor": string, "turns": [{"speakerId": "A"|"B", "textEn": string, "textVi": string, "vocabWordUsed": string|null, "emotion": string}], "scene1Prompt": string, "scene2Prompt": string, "scene3Prompt": string, "scene4Prompt": string }',
             ]
@@ -725,11 +728,12 @@ def enhance_conversation_with_gemini(
             base.scenes[3].model_copy(update={"flow_prompt": _ensure_clean(parsed.scene4Prompt)}),
         ]
 
+        title_en = parsed.titleEn.strip()[:56]
         title_vi = parsed.titleVi.strip()[:60]
         updated = base.model_copy(
             update={
                 "prompt_source": "gemini",
-                "title_en": parsed.titleEn.strip(),
+                "title_en": title_en,
                 "title_vi": title_vi,
                 "setting": parsed.setting.strip(),
                 "character_anchor": parsed.characterAnchor.strip(),
@@ -737,7 +741,7 @@ def enhance_conversation_with_gemini(
                 "scenes": updated_scenes,
                 "youtube": build_conversation_youtube_metadata(
                     pack=pack,
-                    title_vi=title_vi,
+                    title_en=title_en,
                     turns=mapped_turns,
                     speakers=base.speakers,
                     playlist_prefix=playlist_prefix,
@@ -757,14 +761,20 @@ def create_conversation_storyboard(
     use_gemini: bool = True,
     voice_a_override: str | None = None,
     voice_b_override: str | None = None,
+    visual_style: VisualStyleType | None = None,
 ) -> ConversationStoryboard:
+    resolved_style = resolve_visual_style(
+        visual_style or config.stickman_style,
+        pipeline_format="daily-conversation",
+        provider=config.video_provider,
+    )
     base = build_template_conversation_storyboard(
         pack,
         config=config,
         playlist_prefix=config.conv_playlist_prefix,
         voice_a_override=voice_a_override,
         voice_b_override=voice_b_override,
-    )
+    ).model_copy(update={"visual_style": resolved_style})
     if not (use_gemini and config.gemini_api_key):
         return base
     return enhance_conversation_with_gemini(

@@ -35,6 +35,7 @@ import {
   getConversationsRootDir,
   getJobDir,
   getPlatformPublishState,
+  getProducedRootDir,
   loadJobState,
   resolveExistingJob,
   saveJobState,
@@ -97,6 +98,10 @@ export function createVideoClipProvider(
         providerType,
         label: 'MockFlowDriver',
       };
+    case 'stickman':
+      throw new Error(
+        'Stickman provider runs through the default Python + Node Canvas pipeline. Omit --engine node to use --provider stickman.',
+      );
   }
 }
 
@@ -368,22 +373,77 @@ export async function runComposeOnlyJob(
   return state;
 }
 
+export async function runProducedFlowClipsJob(
+  producedId: string,
+  config: AppConfig,
+  options: { force?: boolean } = {},
+): Promise<JobState> {
+  const producedRoot = getProducedRootDir(config.outputDir);
+  const resolved = await resolveExistingJob(producedRoot, producedId);
+  if (!resolved) {
+    throw new Error(`No planned produced job found for "${producedId}" in ${producedRoot}`);
+  }
+  const { jobDir, state } = resolved;
+  const storyboardRaw = await fs.readFile(path.join(jobDir, 'storyboard.json'), 'utf-8');
+  const storyboard = JSON.parse(storyboardRaw) as {
+    scenes: Array<{ sceneIndex: number; flowPrompt: string }>;
+  };
+
+  state.status = 'in_progress';
+  state.lastError = undefined;
+  await saveJobState(jobDir, state);
+
+  const driver = new GoogleFlowDriver(config);
+  const clips = await driver.generateClipsForPrompts(
+    storyboard.scenes,
+    jobDir,
+    options.force ? undefined : state.clips,
+    {
+      onSceneCompleted: async (clipArtifact) => {
+        const idx = clipArtifact.sceneIndex - 1;
+        state.clips[idx] = clipArtifact;
+        await saveJobState(jobDir, state);
+        console.log(
+          `  ✓ [flow] Scene ${clipArtifact.sceneIndex} saved (${clipArtifact.durationSec?.toFixed(2)}s)`,
+        );
+      },
+    },
+  );
+  state.clips = clips;
+  await saveJobState(jobDir, state);
+  return state;
+}
+
 export async function runPublishJob(
   vocabId: string,
   config: AppConfig,
   options: PublishJobOptions = {},
 ): Promise<JobState> {
+  const isProduced =
+    options.contentFormat === 'produced' || vocabId.startsWith('prod-');
   const isConversation =
-    options.contentFormat === 'daily-conversation' || vocabId.startsWith('conv-');
-  const jobsRootDir = isConversation
-    ? getConversationsRootDir(config.outputDir)
-    : config.outputDir;
-  const contentFormat: ContentFormat = isConversation ? 'daily-conversation' : 'vocab';
+    !isProduced &&
+    (options.contentFormat === 'daily-conversation' || vocabId.startsWith('conv-'));
+  const jobsRootDir = isProduced
+    ? getProducedRootDir(config.outputDir)
+    : isConversation
+      ? getConversationsRootDir(config.outputDir)
+      : config.outputDir;
+  const contentFormat: ContentFormat = isProduced
+    ? 'produced'
+    : isConversation
+      ? 'daily-conversation'
+      : 'vocab';
 
   const resolved = await resolveExistingJob(jobsRootDir, vocabId);
   if (!resolved || !resolved.state.finalVideoPath) {
+    const hintCmd = isProduced
+      ? 'produce generate'
+      : isConversation
+        ? 'conversation generate'
+        : 'generate';
     throw new Error(
-      `No composed final.mp4 found for "${vocabId}". Run \`${isConversation ? 'conversation generate' : 'generate'}\` first.`,
+      `No composed final.mp4 found for "${vocabId}". Run \`${hintCmd}\` first.`,
     );
   }
   let currentJobDir = resolved.jobDir;
@@ -424,6 +484,11 @@ export async function runPublishJob(
   const runnablePlatforms: PublishPlatform[] = [];
 
   const getDailyTimesOverride = (platform: PublishPlatform): string[] | undefined => {
+    if (isProduced) {
+      if (platform === 'youtube') return config.prodYoutubeScheduleTimes;
+      if (platform === 'facebook') return config.prodFacebookScheduleTimes;
+      return config.prodTiktokScheduleTimes;
+    }
     if (!isConversation) return undefined;
     if (platform === 'youtube') return config.convYoutubeScheduleTimes;
     if (platform === 'facebook') return config.convFacebookScheduleTimes;

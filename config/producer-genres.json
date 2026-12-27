@@ -1,0 +1,4 @@
+{
+  "$comment": "Optional user-defined genres or overrides for built-in genres (daily-life, worklife, funny, philosophy). Add entries under 'genres' without editing Python code.",
+  "genres": {}
+}

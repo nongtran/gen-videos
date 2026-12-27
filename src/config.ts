@@ -1,7 +1,12 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ClipProviderType, PublishPlatform } from './types/pipeline.js';
+import type {
+  ClipProviderType,
+  PublishPlatform,
+  StickmanBgMode,
+  VisualStyleType,
+} from './types/pipeline.js';
 import { ALL_PUBLISH_PLATFORMS } from './types/pipeline.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,6 +29,9 @@ export interface AppConfig {
   geminiApiKey: string;
   geminiModel: string;
   videoProvider: ClipProviderType;
+  stickmanStyle: VisualStyleType;
+  stickmanBgMode: StickmanBgMode;
+  stickmanSfxEnabled: boolean;
   localImageModel: LocalImageModel;
   localImageQuantize: number;
   localImageSteps: number;
@@ -62,6 +70,9 @@ export interface AppConfig {
   convYoutubeScheduleTimes: string[];
   convFacebookScheduleTimes: string[];
   convTiktokScheduleTimes: string[];
+  prodYoutubeScheduleTimes: string[];
+  prodFacebookScheduleTimes: string[];
+  prodTiktokScheduleTimes: string[];
 }
 
 function resolveMaybeRelative(value: string, fallback: string): string {
@@ -95,13 +106,58 @@ export function parseTtsSpeed(raw?: string, fallback = 0.88): number {
 
 export function parseVideoProvider(raw?: string): ClipProviderType {
   const v = (raw ?? 'local-image').trim().toLowerCase();
+  if (v === 'stickman' || v === 'stick' || v === 'stick-man') return 'stickman';
   if (v === 'local-image' || v === 'local') return 'local-image';
   if (v === 'gemini-image' || v === 'gemini') return 'gemini-image';
   if (v === 'google-flow' || v === 'flow') return 'google-flow';
   if (v === 'mock') return 'mock';
   throw new Error(
-    `Invalid video provider "${raw}". Allowed: local-image, gemini-image, flow (or google-flow), mock.`,
+    `Invalid video provider "${raw}". Allowed: stickman, local-image, gemini-image, flow (or google-flow), mock.`,
   );
+}
+
+export function parseVisualStyle(raw?: string): VisualStyleType {
+  const v = (raw ?? 'auto').trim().toLowerCase();
+  const aliases: Record<string, VisualStyleType> = {
+    auto: 'auto',
+    '2d': '2d-animation',
+    '2d-animation': '2d-animation',
+    '2d-anime': '2d-animation',
+    anime: '2d-animation',
+    cartoon: '2d-animation',
+    webtoon: '2d-animation',
+    b1: 'b1-minimal',
+    'b1-minimal': 'b1-minimal',
+    minimal: 'b1-minimal',
+    b2: 'b2-colorful',
+    'b2-colorful': 'b2-colorful',
+    colorful: 'b2-colorful',
+    b9: 'b9-whiteboard',
+    'b9-whiteboard': 'b9-whiteboard',
+    whiteboard: 'b9-whiteboard',
+    b10: 'b10-slice-of-life',
+    'b10-slice-of-life': 'b10-slice-of-life',
+    'slice-of-life': 'b10-slice-of-life',
+    philosophy: 'b10-slice-of-life',
+    a1: 'a1-classic',
+    'a1-classic': 'a1-classic',
+    a4: 'a4-cozy',
+    'a4-cozy': 'a4-cozy',
+    cozy: 'a4-cozy',
+    photo: 'photo',
+    photorealistic: 'photo',
+  };
+  const matched = aliases[v];
+  if (matched) return matched;
+  throw new Error(
+    `Invalid visual style "${raw}". Allowed: auto, 2d-animation, b1-minimal, b2-colorful, b9-whiteboard, b10-slice-of-life, a1-classic, a4-cozy, photo.`,
+  );
+}
+
+export function parseStickmanBgMode(raw?: string): StickmanBgMode {
+  const v = (raw ?? 'procedural').trim().toLowerCase();
+  if (v === 'ai-plate' || v === 'ai' || v === 'plate' || v === 'hybrid') return 'ai-plate';
+  return 'procedural';
 }
 
 function parseLocalImageModel(raw?: string): LocalImageModel {
@@ -196,6 +252,18 @@ export function loadConfig(): AppConfig {
     process.env.CONV_TIKTOK_SCHEDULE_TIMES,
     convYoutubeScheduleTimes,
   );
+  const prodYoutubeScheduleTimes = parseTimeList(
+    process.env.PROD_YOUTUBE_SCHEDULE_TIMES,
+    ['16:00'],
+  );
+  const prodFacebookScheduleTimes = parseTimeList(
+    process.env.PROD_FACEBOOK_SCHEDULE_TIMES,
+    prodYoutubeScheduleTimes,
+  );
+  const prodTiktokScheduleTimes = parseTimeList(
+    process.env.PROD_TIKTOK_SCHEDULE_TIMES,
+    prodYoutubeScheduleTimes,
+  );
 
   const localImageModel = parseLocalImageModel(process.env.LOCAL_IMAGE_MODEL);
   const defaultSteps = localImageModel === 'schnell' ? 4 : 9;
@@ -214,6 +282,11 @@ export function loadConfig(): AppConfig {
     geminiApiKey: (process.env.GEMINI_API_KEY ?? '').trim(),
     geminiModel: (process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim(),
     videoProvider: parseVideoProvider(process.env.VIDEO_PROVIDER),
+    stickmanStyle: parseVisualStyle(process.env.STICKMAN_STYLE),
+    stickmanBgMode: parseStickmanBgMode(process.env.STICKMAN_BG_MODE),
+    stickmanSfxEnabled: !['0', 'false', 'no', 'off'].includes(
+      (process.env.STICKMAN_SFX ?? 'true').trim().toLowerCase(),
+    ),
     localImageModel,
     localImageQuantize: parsePositiveInt(process.env.LOCAL_IMAGE_QUANTIZE, 4),
     localImageSteps: parsePositiveInt(process.env.LOCAL_IMAGE_STEPS, defaultSteps),
@@ -254,5 +327,8 @@ export function loadConfig(): AppConfig {
     convYoutubeScheduleTimes,
     convFacebookScheduleTimes,
     convTiktokScheduleTimes,
+    prodYoutubeScheduleTimes,
+    prodFacebookScheduleTimes,
+    prodTiktokScheduleTimes,
   };
 }

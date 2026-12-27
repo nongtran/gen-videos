@@ -45,8 +45,14 @@ def test_build_still_image_prompt_strips_video_directives_and_anchors():
 
     assert "dolly-in" not in p1.lower()
     assert "no lip-sync" not in p1.lower()
-    assert "Photorealistic 35mm editorial still photography" in p1
+    assert "2D animation / slice-of-life anime illustration" in p1
+    assert "no facial piercings" in p1.lower()
     assert "Consistent subject and setting:" in p2
+
+    # Legacy explicit photo mode remains supported
+    sb_photo = sb.model_copy(update={"visual_style": "photo"})
+    p1_photo = build_still_image_prompt(sb_photo.scenes[0], sb_photo)
+    assert "Photorealistic 35mm editorial still photography" in p1_photo
 
 
 def test_motion_preset_and_ken_burns_filter():

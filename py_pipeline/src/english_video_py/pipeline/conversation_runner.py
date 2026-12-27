@@ -21,6 +21,7 @@ from english_video_py.media.ken_burns import (
     select_motion_preset_for_scene,
 )
 from english_video_py.media.prompt_builder import (
+    build_b2_person_free_plate_prompt,
     build_conversation_still_prompt,
     compute_base_seed,
 )
@@ -31,7 +32,9 @@ from english_video_py.models import (
     ConversationRenderedOverlays,
     ConversationStoryboard,
     StageTelemetry,
+    StickmanBgMode,
     VideoEncoderType,
+    VisualStyleType,
 )
 from english_video_py.pipeline.conversation_state_store import (
     create_initial_conversation_state,
@@ -41,12 +44,17 @@ from english_video_py.pipeline.conversation_state_store import (
     save_conversation_job_state,
 )
 from english_video_py.pipeline.runner import PipelineSession, _is_valid_image, _is_valid_video
+from english_video_py.stickman.bridge import render_conversation_stickman_clips
+from english_video_py.stickman.contact_sheet import generate_preview_contact_sheet
+from english_video_py.stickman.styles import resolve_visual_style
 from english_video_py.tts.tts_generator import TtsGeneratorOptions
 
 
 @dataclass
 class GenerateConversationOptions:
     video_provider: ClipProviderType | None = None
+    visual_style: VisualStyleType | None = None
+    stickman_bg_mode: StickmanBgMode | None = None
     mock_flow: bool = False
     mock_tts: bool = False
     use_gemini_prompts: bool = True
@@ -101,6 +109,7 @@ def plan_conversation_pack(
     use_gemini_prompts: bool = True,
     voice_a_override: str | None = None,
     voice_b_override: str | None = None,
+    visual_style: VisualStyleType | None = None,
 ) -> tuple[ConversationStoryboard, Path, ConversationJobState]:
     job_dir = get_conversation_job_dir(session.config.output_dir, pack.conversation_id)
     existing = load_conversation_job_state(job_dir)
@@ -111,15 +120,16 @@ def plan_conversation_pack(
         use_gemini=use_gemini_prompts,
         voice_a_override=voice_a_override,
         voice_b_override=voice_b_override,
+        visual_style=visual_style,
     )
     state = existing or create_initial_conversation_state(
         conversation_id=pack.conversation_id,
-        title=storyboard.title_vi,
+        title=storyboard.title_en,
         level=pack.level,
         vocab_words=pack.words,
         num_scenes=len(storyboard.scenes),
     )
-    state.title = storyboard.title_vi
+    state.title = storyboard.title_en
     state.word = ", ".join(pack.words)
     state.vocab_words = pack.words
 
@@ -181,9 +191,18 @@ def run_conversation_generate_job(
         storyboard = ConversationStoryboard.model_validate_json(
             storyboard_file.read_text(encoding="utf-8")
         )
+        if opts.visual_style and opts.visual_style != "auto" and storyboard.visual_style != opts.visual_style:
+            storyboard = storyboard.model_copy(update={"visual_style": opts.visual_style})
+        elif storyboard.visual_style == "auto":
+            resolved_st = resolve_visual_style(
+                session.config.stickman_style,
+                pipeline_format="daily-conversation",
+                provider=provider,
+            )
+            storyboard = storyboard.model_copy(update={"visual_style": resolved_st})
         state = existing_state or create_initial_conversation_state(
             conversation_id=pack.conversation_id,
-            title=storyboard.title_vi,
+            title=storyboard.title_en,
             level=pack.level,
             vocab_words=pack.words,
             num_scenes=len(storyboard.scenes),
@@ -195,6 +214,7 @@ def run_conversation_generate_job(
             use_gemini_prompts=opts.use_gemini_prompts,
             voice_a_override=opts.voice_a_override,
             voice_b_override=opts.voice_b_override,
+            visual_style=opts.visual_style,
         )
     telemetry.plan_sec = time.perf_counter() - plan_t0
 
@@ -256,7 +276,39 @@ def run_conversation_generate_job(
             if parallel:
                 ov_future = pool.submit(_run_overlays)
 
-            if provider == "mock":
+            if provider == "stickman":
+                resolved_style = resolve_visual_style(
+                    opts.visual_style or storyboard.visual_style,
+                    pipeline_format="daily-conversation",
+                    provider="stickman",
+                )
+                bg_mode = opts.stickman_bg_mode or session.config.stickman_bg_mode
+                bg_plates: dict[int, Path] = {}
+                if bg_mode == "ai-plate" and resolved_style == "b2-colorful":
+                    img_gen = session._get_image_generator("local-image")
+                    for i, scene in enumerate(storyboard.scenes):
+                        plate_path = images_dir / f"plate-{scene.scene_index}.png"
+                        if not _is_valid_image(plate_path) or opts.force:
+                            img_gen.generate_image(
+                                prompt=build_b2_person_free_plate_prompt(storyboard.setting, scene.role),
+                                output_path=plate_path,
+                                seed=base_seed + 100 + i,
+                            )
+                        bg_plates[scene.scene_index] = plate_path
+
+                t_sm = time.perf_counter()
+                print(f"  [stickman] Rendering {num_scenes} animated conversation scenes (style={resolved_style})...")
+                clips = render_conversation_stickman_clips(
+                    storyboard=storyboard,
+                    tts_artifacts=tts_artifacts,
+                    job_dir=job_dir,
+                    config=session.config,
+                    visual_style=resolved_style,
+                    encoder=encoder,
+                    bg_plates=bg_plates or None,
+                )
+                telemetry.ken_burns_sec = [round((time.perf_counter() - t_sm) / max(1, num_scenes), 4)] * num_scenes
+            elif provider == "mock":
                 for i, scene in enumerate(storyboard.scenes):
                     clip_path = clips_dir / f"scene-{scene.scene_index}.mp4"
                     target_dur = max(4.0, math.ceil(scene.clip_trim_duration_sec + 0.5))
@@ -392,8 +444,14 @@ def run_conversation_generate_job(
         )
         telemetry.compose_sec = time.perf_counter() - comp_t0
 
+        state.title = storyboard.title_en
         state.final_video_path = str(composed.output_path)
         state.final_duration_sec = composed.duration_sec
+        try:
+            sheet = generate_preview_contact_sheet(composed.output_path, job_dir / "preview-sheet.png")
+            state.preview_sheet_path = str(sheet)
+        except Exception as sheet_err:
+            print(f"  [warn] Contact sheet generation skipped: {sheet_err}")
         state.status = "composed"
         save_conversation_job_state(job_dir, state)
 
@@ -477,6 +535,7 @@ def run_conversation_compose_only_job(
     )
     telemetry.compose_sec = time.perf_counter() - t0
 
+    state.title = storyboard.title_en
     state.final_video_path = str(composed.output_path)
     state.final_duration_sec = composed.duration_sec
     state.status = "composed"

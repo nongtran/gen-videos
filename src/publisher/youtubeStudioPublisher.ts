@@ -128,12 +128,42 @@ export class YouTubeStudioPublisher {
       return;
     }
 
+    // Dismiss any open or delayed hashtag/mention suggestions popup (e.g. #revenue) that can intercept clicks
+    await page
+      .evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        document
+          .querySelectorAll('ytcp-social-suggestions-dropdown tp-yt-paper-dialog, ytcp-social-suggestions-dropdown #dialog')
+          .forEach((el) => {
+            const dlg = el as HTMLElement & { close?: () => void };
+            if (typeof dlg.close === 'function') dlg.close();
+          });
+      })
+      .catch(() => {});
+    await page.waitForTimeout(350);
+
     await trigger.locator.scrollIntoViewIfNeeded().catch(() => {});
-    await trigger.locator.click();
+    try {
+      await trigger.locator.click({ timeout: 8000 });
+    } catch {
+      await page
+        .evaluate(() => {
+          document
+            .querySelectorAll('ytcp-social-suggestions-dropdown tp-yt-paper-dialog, ytcp-social-suggestions-dropdown #dialog')
+            .forEach((el) => {
+              const dlg = el as HTMLElement & { close?: () => void };
+              if (typeof dlg.close === 'function') dlg.close();
+            });
+        })
+        .catch(() => {});
+      await trigger.locator.click({ force: true });
+    }
     await page.waitForTimeout(800);
 
     const existingCheckbox = page
-      .locator(`ytcp-checkbox-group label:has-text("${playlistName}"), ytcp-ve:has-text("${playlistName}")`)
+      .locator(
+        `ytcp-playlist-dialog ytcp-checkbox-group label:has-text("${playlistName}"), ytcp-playlist-dialog ytcp-ve:has-text("${playlistName}")`,
+      )
       .first();
 
     if (await existingCheckbox.isVisible().catch(() => false)) {
@@ -155,7 +185,9 @@ export class YouTubeStudioPublisher {
             await createBtn.locator.click();
             await page.waitForTimeout(1500);
             const created = page
-              .locator(`ytcp-checkbox-group label:has-text("${playlistName}"), ytcp-ve:has-text("${playlistName}")`)
+              .locator(
+                `ytcp-playlist-dialog ytcp-checkbox-group label:has-text("${playlistName}"), ytcp-playlist-dialog ytcp-ve:has-text("${playlistName}")`,
+              )
               .first();
             if (await created.isVisible().catch(() => false)) {
               await created.click().catch(() => {});

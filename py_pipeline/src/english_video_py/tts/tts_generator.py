@@ -17,6 +17,8 @@ from english_video_py.config import KokoroDtype, TtsProviderType
 from english_video_py.models import (
     ConversationStoryboard,
     ConversationTtsArtifact,
+    ProducedStoryboard,
+    ProducedTtsArtifact,
     ScenePlan,
     Storyboard,
     TtsArtifact,
@@ -594,5 +596,132 @@ class PersistentTtsEngine:
             total_model_load_sec += self.last_model_load_sec
             self.last_model_load_sec = 0.0
             results.append(recap_art)
+
+        return results, total_model_load_sec
+
+    def _synthesize_produced_item(
+        self,
+        *,
+        key: str,
+        beat_index: int | None,
+        speaker_id: str,
+        text: str,
+        output_path: Path,
+        options: TtsGeneratorOptions,
+        max_duration_sec: float,
+        mock_freq_hz: int,
+    ) -> ProducedTtsArtifact:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if options.use_mock:
+            word_count = max(3, len(text.split()))
+            mock_dur = round(min(max_duration_sec - 0.3, max(1.6, word_count / 3.1)), 2)
+            self._generate_mock_tone(output_path, mock_dur, mock_freq_hz)
+            info = probe_media(output_path)
+            return ProducedTtsArtifact(
+                key=key,
+                beatIndex=beat_index,
+                speakerId=speaker_id,  # type: ignore[arg-type]
+                status="completed",
+                filePath=str(output_path),
+                durationSec=info.duration_sec,
+                voice=f"mock-sine-{speaker_id.lower()}",
+                rateUsed="+0%",
+                updatedAt=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            )
+
+        voice_used, rate_used = self._synthesize_cascade(text, output_path, options)
+        info = probe_media(output_path)
+        duration_sec = info.duration_sec
+        if duration_sec > max_duration_sec:
+            duration_sec = self._speed_up_to_fit(output_path, max_duration_sec, duration_sec)
+            rate_used = f"{rate_used} (fitted)"
+
+        return ProducedTtsArtifact(
+            key=key,
+            beatIndex=beat_index,
+            speakerId=speaker_id,  # type: ignore[arg-type]
+            status="completed",
+            filePath=str(output_path),
+            durationSec=duration_sec,
+            voice=voice_used,
+            rateUsed=rate_used,
+            updatedAt=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        )
+
+    def generate_produced_tts(
+        self,
+        storyboard: ProducedStoryboard,
+        job_dir: Path,
+        speaker_options_map: dict[str, TtsGeneratorOptions],
+        existing: list[ProducedTtsArtifact] | None = None,
+    ) -> tuple[list[ProducedTtsArtifact], float]:
+        """Synthesizes single-voice (monologue) or dual-voice (dialogue) beat MP3s + optional outro TTS."""
+        tts_dir = job_dir / "tts"
+        existing_by_key = {a.key: a for a in (existing or [])}
+        results: list[ProducedTtsArtifact] = []
+        opts_by_speaker = {
+            sid: TtsGeneratorOptions(**opt.__dict__) for sid, opt in speaker_options_map.items()
+        }
+        primary_sid = storyboard.speakers[0].id
+        total_model_load_sec = 0.0
+
+        def _lock_provider(voice: str | None) -> None:
+            if not voice:
+                return
+            for sp_opts in opts_by_speaker.values():
+                if sp_opts.provider != "auto":
+                    continue
+                if voice.startswith("kokoro:"):
+                    sp_opts.provider = "kokoro"
+                elif voice.startswith("macos:"):
+                    sp_opts.provider = "macos"
+                elif voice.startswith("gemini-"):
+                    sp_opts.provider = "gemini"
+
+        for beat in storyboard.beats:
+            key = f"beat-{beat.beat_index}"
+            prev = existing_by_key.get(key)
+            if prev and prev.status == "completed" and prev.file_path and Path(prev.file_path).exists():
+                results.append(prev)
+                continue
+
+            sid = beat.speaker_id if beat.speaker_id in opts_by_speaker else primary_sid
+            sp_opts = opts_by_speaker[sid]
+            mock_freq = 280 if sid == "N" else (330 if sid == "A" else 240)
+            art = self._synthesize_produced_item(
+                key=key,
+                beat_index=beat.beat_index,
+                speaker_id=sid,
+                text=beat.text_en,
+                output_path=tts_dir / f"{key}.mp3",
+                options=sp_opts,
+                max_duration_sec=7.5,
+                mock_freq_hz=mock_freq,
+            )
+            total_model_load_sec += self.last_model_load_sec
+            self.last_model_load_sec = 0.0
+            _lock_provider(art.voice)
+            results.append(art)
+
+        if storyboard.outro_tts_text and storyboard.outro_tts_text.strip():
+            outro_key = "outro"
+            prev_outro = existing_by_key.get(outro_key)
+            if prev_outro and prev_outro.status == "completed" and prev_outro.file_path and Path(prev_outro.file_path).exists():
+                results.append(prev_outro)
+            else:
+                outro_opts = TtsGeneratorOptions(**opts_by_speaker[primary_sid].__dict__)
+                outro_art = self._synthesize_produced_item(
+                    key=outro_key,
+                    beat_index=None,
+                    speaker_id=primary_sid,
+                    text=storyboard.outro_tts_text.strip(),
+                    output_path=tts_dir / "outro.mp3",
+                    options=outro_opts,
+                    max_duration_sec=6.0,
+                    mock_freq_hz=440,
+                )
+                total_model_load_sec += self.last_model_load_sec
+                self.last_model_load_sec = 0.0
+                results.append(outro_art)
 
         return results, total_model_load_sec

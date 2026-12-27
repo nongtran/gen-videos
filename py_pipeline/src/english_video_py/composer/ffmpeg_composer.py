@@ -16,6 +16,9 @@ from english_video_py.models import (
     ConversationRenderedOverlays,
     ConversationStoryboard,
     ConversationTtsArtifact,
+    ProducedRenderedOverlays,
+    ProducedStoryboard,
+    ProducedTtsArtifact,
     RenderedOverlays,
     Storyboard,
     TtsArtifact,
@@ -541,12 +544,13 @@ def compose_short_video_single_pass(
     )
 
 
-def build_conversation_compose_filter_graph(
-    storyboard: ConversationStoryboard,
+def build_produced_compose_filter_graph(
+    storyboard: ProducedStoryboard,
     clip_probes: list[MediaProbeInfo],
-    tts_artifacts: list[ConversationTtsArtifact],
+    tts_artifacts: list[ProducedTtsArtifact],
+    has_outro_overlay: bool,
 ) -> tuple[str, list[tuple[str, float]]]:
-    """Builds dynamic N-scene / M-turn FFmpeg filter graph and returns (filter_complex, overlay_input_specs)."""
+    """Builds dynamic N-scene / M-beat (+ optional outro) FFmpeg filter graph for ProducedStoryboard."""
     num_scenes = len(storyboard.scenes)
     if len(clip_probes) != num_scenes:
         raise ValueError(f"Expected {num_scenes} clip probes, got {len(clip_probes)}")
@@ -554,6 +558,7 @@ def build_conversation_compose_filter_graph(
     crossfade = storyboard.crossfade_sec
     trims = [s.clip_trim_duration_sec for s in storyboard.scenes]
     total_sec = storyboard.total_duration_sec
+    amb_vol = max(0.05, min(0.35, float(storyboard.ambient_volume)))
     lines: list[str] = []
 
     # 1. Normalize N video clips to 1080x1920 @ 30fps, pad if shorter than trim
@@ -583,7 +588,7 @@ def build_conversation_compose_filter_graph(
         prev_v = out_label
         acc_dur = acc_dur + trims[i] - crossfade
 
-    # 3. Normalize clip ambient audio (or generate silence) & duck to 14%
+    # 3. Normalize clip ambient audio (or generate silence) & duck to per-genre ambient_volume
     for i in range(num_scenes):
         probe = clip_probes[i]
         target_trim = trims[i]
@@ -601,21 +606,21 @@ def build_conversation_compose_filter_graph(
     for i in range(1, num_scenes):
         is_last = i == num_scenes - 1
         out_label = "amb" if is_last else f"cax{i}"
-        vol_part = ",volume=0.14" if is_last else ""
+        vol_part = f",volume={amb_vol:.2f}" if is_last else ""
         lines.append(
             f"[{prev_a}][ca{i}]acrossfade=d={crossfade:.2f}:c1=tri:c2=tri{vol_part}[{out_label}]"
         )
         prev_a = out_label
 
-    # 4. Delay every turn TTS + recap TTS to its exact timeline start
-    turn_by_idx = {t.turn_index: t for t in storyboard.turns}
+    # 4. Delay every beat TTS + optional outro TTS to its exact timeline start
+    beat_by_idx = {b.beat_index: b for b in storyboard.beats}
     tts_labels: list[str] = []
     for k, art in enumerate(tts_artifacts):
         input_idx = num_scenes + k
-        if art.turn_index is not None and art.turn_index in turn_by_idx:
-            start_sec = turn_by_idx[art.turn_index].start_sec
+        if art.beat_index is not None and art.beat_index in beat_by_idx:
+            start_sec = beat_by_idx[art.beat_index].start_sec
         else:
-            start_sec = storyboard.recap_start_sec
+            start_sec = storyboard.outro_start_sec
         delay_ms = max(0, round(start_sec * 1000))
         label = f"tts{k}"
         tts_labels.append(f"[{label}]")
@@ -630,90 +635,93 @@ def build_conversation_compose_filter_graph(
         f"atrim=0:{total_sec:.3f},loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
     )
 
-    # 5. Windowed RGBA PNG overlays (header + turn 1..M + recap)
+    # 5. Windowed RGBA PNG overlays (header + beat 1..M + optional outro)
     ov_base_idx = num_scenes + len(tts_artifacts)
     overlay_windows: list[tuple[str, float]] = []
 
-    # Header overlay spans full video
     overlay_windows.append(("header", total_sec))
     lines.append(f"[{ov_base_idx}:v]format=rgba,fade=t=in:st=0:d=0.25:alpha=1[ov_h]")
     lines.append("[vbase][ov_h]overlay=0:0:shortest=1[vc0]")
     prev_vc = "vc0"
 
-    # Turn overlays: active from (start_sec - 0.12) to (end_sec + 0.18), clamped to avoid overlap
-    num_turns = len(storyboard.turns)
-    for idx, turn in enumerate(storyboard.turns):
+    num_beats = len(storyboard.beats)
+    for idx, beat in enumerate(storyboard.beats):
         in_idx = ov_base_idx + 1 + idx
-        win_start = max(0.15, round(turn.start_sec - 0.12, 3))
-        next_limit = (
-            round(storyboard.turns[idx + 1].start_sec - 0.14, 3)
-            if idx + 1 < num_turns
-            else round(storyboard.recap_start_sec - 0.15, 3)
-        )
-        win_end = min(next_limit, round(turn.end_sec + 0.22, 3))
-        win_end = max(win_start + 0.5, win_end)
+        win_start = max(0.15, round(beat.start_sec - 0.12, 3))
+        if idx + 1 < num_beats:
+            next_limit = round(storyboard.beats[idx + 1].start_sec - 0.14, 3)
+        elif has_outro_overlay:
+            next_limit = round(storyboard.outro_start_sec - 0.15, 3)
+        else:
+            next_limit = round(total_sec - 0.12, 3)
+
+        win_end = min(next_limit, round(beat.end_sec + 0.24, 3))
+        win_end = max(win_start + 0.45, win_end)
         win_dur = round(win_end - win_start, 3)
         fade_d = min(0.16, round(win_dur * 0.2, 3))
         fade_out_st = max(0.05, round(win_dur - fade_d, 3))
 
-        overlay_windows.append((f"turn-{turn.turn_index}", win_dur + 0.12))
-        ov_lbl = f"ov_t{idx}"
-        next_vc = f"vc_t{idx}"
+        overlay_windows.append((f"beat-{beat.beat_index}", win_dur + 0.12))
+        ov_lbl = f"ov_b{idx}"
+        is_final_layer = (not has_outro_overlay) and (idx == num_beats - 1)
+        next_vc = "vout" if is_final_layer else f"vc_b{idx}"
+        fmt_suffix = ",format=yuv420p" if is_final_layer else ""
         lines.append(
             f"[{in_idx}:v]format=rgba,fade=t=in:st=0:d={fade_d:.3f}:alpha=1,"
             f"fade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}:alpha=1,"
             f"setpts=PTS-STARTPTS+{win_start:.3f}/TB[{ov_lbl}]"
         )
         lines.append(
-            f"[{prev_vc}][{ov_lbl}]overlay=0:0:enable='between(t,{win_start:.3f},{win_end:.3f})':eof_action=pass[{next_vc}]"
+            f"[{prev_vc}][{ov_lbl}]overlay=0:0:enable='between(t,{win_start:.3f},{win_end:.3f})':eof_action=pass{fmt_suffix}[{next_vc}]"
         )
         prev_vc = next_vc
 
-    # Recap overlay
-    recap_in_idx = ov_base_idx + 1 + num_turns
-    recap_start = max(0.2, round(storyboard.recap_start_sec - 0.12, 3))
-    recap_end = round(max(recap_start + 0.6, total_sec - 0.15), 3)
-    recap_dur = round(recap_end - recap_start, 3)
-    recap_fade = min(0.22, round(recap_dur * 0.2, 3))
-    recap_fade_out = max(0.05, round(recap_dur - recap_fade, 3))
+    if has_outro_overlay:
+        outro_in_idx = ov_base_idx + 1 + num_beats
+        outro_start = max(0.2, round(storyboard.outro_start_sec - 0.12, 3))
+        outro_end = round(max(outro_start + 0.6, total_sec - 0.12), 3)
+        outro_dur = round(outro_end - outro_start, 3)
+        outro_fade = min(0.24, round(outro_dur * 0.2, 3))
+        outro_fade_out = max(0.05, round(outro_dur - outro_fade, 3))
 
-    overlay_windows.append(("recap", recap_dur + 0.15))
-    lines.append(
-        f"[{recap_in_idx}:v]format=rgba,fade=t=in:st=0:d={recap_fade:.3f}:alpha=1,"
-        f"fade=t=out:st={recap_fade_out:.3f}:d={recap_fade:.3f}:alpha=1,"
-        f"setpts=PTS-STARTPTS+{recap_start:.3f}/TB[ov_recap]"
-    )
-    lines.append(
-        f"[{prev_vc}][ov_recap]overlay=0:0:enable='between(t,{recap_start:.3f},{recap_end:.3f})':eof_action=pass,"
-        "format=yuv420p[vout]"
-    )
+        overlay_windows.append(("outro", outro_dur + 0.15))
+        lines.append(
+            f"[{outro_in_idx}:v]format=rgba,fade=t=in:st=0:d={outro_fade:.3f}:alpha=1,"
+            f"fade=t=out:st={outro_fade_out:.3f}:d={outro_fade:.3f}:alpha=1,"
+            f"setpts=PTS-STARTPTS+{outro_start:.3f}/TB[ov_outro]"
+        )
+        lines.append(
+            f"[{prev_vc}][ov_outro]overlay=0:0:enable='between(t,{outro_start:.3f},{outro_end:.3f})':eof_action=pass,"
+            "format=yuv420p[vout]"
+        )
 
     return ";\n".join(lines), overlay_windows
 
 
-def compose_conversation_video(
+def compose_produced_video(
     *,
-    storyboard: ConversationStoryboard,
+    storyboard: ProducedStoryboard,
     clips: list[ClipArtifact],
-    tts: list[ConversationTtsArtifact],
-    overlays: ConversationRenderedOverlays,
+    tts: list[ProducedTtsArtifact],
+    overlays: ProducedRenderedOverlays,
     output_path: Path,
     encoder: VideoEncoderType = "libx264",
 ) -> ComposeResult:
     clip_paths = [c.file_path for c in clips]
     if len(clip_paths) != len(storyboard.scenes) or any(not p for p in clip_paths):
-        raise ValueError("Missing video clip path(s) in conversation clips list")
+        raise ValueError("Missing video clip path(s) in produced clips list")
     tts_paths = [t.file_path for t in tts]
     if any(not p for p in tts_paths):
-        raise ValueError("Missing TTS audio path(s) in conversation tts list")
-    if len(overlays.turns) != len(storyboard.turns):
+        raise ValueError("Missing TTS audio path(s) in produced tts list")
+    if len(overlays.beats) != len(storyboard.beats):
         raise ValueError(
-            f"Expected {len(storyboard.turns)} turn overlays, got {len(overlays.turns)}"
+            f"Expected {len(storyboard.beats)} beat overlays, got {len(overlays.beats)}"
         )
 
+    has_outro_overlay = bool(overlays.outro and storyboard.outro_duration_sec > 0)
     clip_probes = [probe_media(p) for p in clip_paths]  # type: ignore[arg-type]
-    filter_complex, overlay_windows = build_conversation_compose_filter_graph(
-        storyboard, clip_probes, tts
+    filter_complex, overlay_windows = build_produced_compose_filter_graph(
+        storyboard, clip_probes, tts, has_outro_overlay=has_outro_overlay
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     total_sec_str = f"{storyboard.total_duration_sec:.3f}"
@@ -724,7 +732,10 @@ def compose_conversation_video(
     for p in tts_paths:
         args.extend(["-i", str(p)])
 
-    overlay_paths = [overlays.header, *overlays.turns, overlays.recap]
+    overlay_paths = [overlays.header, *overlays.beats]
+    if has_outro_overlay and overlays.outro:
+        overlay_paths.append(overlays.outro)
+
     for ov_path, (_, win_dur) in zip(overlay_paths, overlay_windows, strict=True):
         args.extend(["-loop", "1", "-framerate", "30", "-t", f"{win_dur:.3f}", "-i", str(ov_path)])
 
@@ -748,7 +759,7 @@ def compose_conversation_video(
     final_probe = probe_media(output_path)
     if not final_probe.has_video or final_probe.width != 1080 or final_probe.height != 1920:
         raise RuntimeError(
-            f"Composed conversation video failed verification: {final_probe.width}x{final_probe.height}, "
+            f"Composed produced video failed verification: {final_probe.width}x{final_probe.height}, "
             f"duration={final_probe.duration_sec}s"
         )
 

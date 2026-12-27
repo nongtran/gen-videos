@@ -6,8 +6,15 @@ from pathlib import Path
 from english_video_py.models import (
     ConversationRenderedOverlays,
     ConversationStoryboard,
+    ProducedRenderedOverlays,
+    ProducedStoryboard,
     RenderedOverlays,
     Storyboard,
+)
+from english_video_py.producer.overlays import (
+    render_produced_beat_html,
+    render_produced_header_html,
+    render_produced_outro_html,
 )
 from english_video_py.renderer.conversation_overlays import (
     render_conversation_header_html,
@@ -118,6 +125,45 @@ class PersistentOverlayRenderer:
         overlays_dir.mkdir(parents=True, exist_ok=True)
         return self._executor.submit(
             self._render_conversation_on_worker, storyboard, overlays_dir
+        ).result()
+
+    def _render_produced_on_worker(
+        self, storyboard: ProducedStoryboard, overlays_dir: Path
+    ) -> ProducedRenderedOverlays:
+        page = self._ensure_page_on_worker()
+        header_path = str(overlays_dir / "header.png")
+        beat_paths: list[str] = []
+
+        tasks: list[tuple[str, str]] = [
+            (render_produced_header_html(storyboard), header_path),
+        ]
+        for beat in storyboard.beats:
+            out_path = str(overlays_dir / f"beat-{beat.beat_index}.png")
+            beat_paths.append(out_path)
+            tasks.append((render_produced_beat_html(storyboard, beat), out_path))
+
+        outro_path: str | None = None
+        if storyboard.outro_duration_sec > 0:
+            outro_path = str(overlays_dir / "outro.png")
+            tasks.append((render_produced_outro_html(storyboard), outro_path))
+
+        for html_content, out_path in tasks:
+            page.set_content(html_content, wait_until="load")
+            page.screenshot(path=out_path, omit_background=True, type="png")
+
+        return ProducedRenderedOverlays(
+            header=header_path,
+            beats=beat_paths,
+            outro=outro_path,
+        )
+
+    def render_produced_overlays(
+        self, storyboard: ProducedStoryboard, job_dir: Path
+    ) -> ProducedRenderedOverlays:
+        overlays_dir = job_dir / "overlays"
+        overlays_dir.mkdir(parents=True, exist_ok=True)
+        return self._executor.submit(
+            self._render_produced_on_worker, storyboard, overlays_dir
         ).result()
 
     def _close_on_worker(self) -> None:
